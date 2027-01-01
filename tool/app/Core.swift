@@ -236,12 +236,29 @@ struct Transcript: Decodable, Sendable {
     var speakers: [String: String]? = nil
     var lang: String? = nil   // of the labels in this transcript; none in the first versions, which were Russian only
 
+    private enum LoadError: LocalizedError {
+        case format, interval
+        var errorDescription: String? {
+            switch self {
+            case .format: return L("Это не файл результата расшифровки.", "This is not a transcription result.")
+            case .interval: return L("В расшифровке неверно указано время начала или конца слова.", "A word in the transcript has an invalid start or end time.")
+            }
+        }
+    }
+
     /// The recognizer may have been taken over by a hostile recording, so its output is limited.
     static func load(_ url: URL) throws -> Transcript {
         let v = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard v.isRegularFile == true, (v.fileSize ?? 0) < 50_000_000,
               let t = try? JSONDecoder().decode(Transcript.self, from: Data(contentsOf: url)), t.version == 1 else {
-            throw Problem(L("Это не файл результата расшифровки.", "This is not a transcription result."))
+            throw LoadError.format
+        }
+        // Match the recording length limit before converting seconds to hundredths in pending().
+        func valid(_ word: Word) -> Bool {
+            word.s >= 0 && word.s <= word.e && word.e < 1e6 && (word.orig_words?.allSatisfy(valid) ?? true)
+        }
+        guard t.words.allSatisfy(valid) else {
+            throw LoadError.interval
         }
         return t
     }
