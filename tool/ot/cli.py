@@ -76,9 +76,12 @@ def stage(argv):
     from . import media
     wav = os.path.join(work, "audio.wav")
     if kind == "diar":
-        from .diar import diarize
-        out = diarize(media.load(wav), SPEAKRS, None if a[0] == "auto" else int(a[0]),
-                      lambda n: say(t(f"Спикеры: прогон {n}…", f"Speakers: pass {n}…")))
+        from .diar import diarize, single_voice
+        if a[0] == "1":
+            out = single_voice(media.duration(wav))
+        else:
+            out = diarize(media.load(wav), SPEAKRS, None if a[0] == "auto" else int(a[0]),
+                          lambda n: say(t(f"Спикеры: прогон {n}…", f"Speakers: pass {n}…")))
     else:
         from .asr import recognize
         out = recognize(wav, GIGAAM, bar(t("Распознавание", "Transcribing")))
@@ -150,7 +153,9 @@ def plan(o):
         raise Stop(t("Папка результатов не найдена.", "Results folder not found."))
     st = os.stat(src)
     key = hashlib.sha256(f"{VERSION}|{src}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:16]
-    return "run", src, out, key, os.path.splitext(os.path.basename(src))[0][:200]  # room for suffixes
+    # The window skips hidden result folders.
+    stem = os.path.splitext(os.path.basename(src))[0].lstrip(".")
+    return "run", src, out, key, stem[:200] or "recording"
 
 
 def transcribe(o, kinds):

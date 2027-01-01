@@ -51,9 +51,13 @@ def srt(doc):
             flush()
     flush()
     out = []
+    previous_end = 0
     for i, (a, b, sp, text, t) in enumerate(cues):
+        # Shift colliding cues only as far as the preceding minimum duration.
+        a = max(a, previous_end)
         if i + 1 < len(cues):
-            b = max(a + .05, min(b, cues[i + 1][0]))
+            b = min(b, cues[i + 1][0])
+        b = previous_end = max(a + .05, b)
         out.append(f"{i + 1}\n{clock(a, True)} --> {clock(b, True)}\n{name(doc, sp)}{_note(doc, t)}: {text}\n")
     return "\n".join(out)
 
