@@ -180,7 +180,7 @@ What this does not give: protection from malware that already runs under your ac
 # How it works
 
 ```
-recording → ffmpeg → speakers (speakrs, Core ML) → recognition (GigaAM v4, CPU) → dictionary → words + speakers → files
+recording → ffmpeg → speakers (speakrs, Core ML) → recognition (GigaAM v4, CPU) → words + speakers → dictionary → files
             └──────────── all inside the sandbox: no network, no access to personal files ────────────┘
 ```
 

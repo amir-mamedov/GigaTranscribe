@@ -109,7 +109,7 @@ def child(kind, work, *args):
 def save(doc, folder, stem, kinds, before=lambda: None):
     """All new texts are on disk before the first old file changes; the .json goes last, so an interrupted run can be repeated."""
     base = os.path.join(folder, stem)
-    texts = [(k, formats.ALL[k](doc)) for k in kinds] + [("json", json.dumps(doc, ensure_ascii=False, indent=1))]
+    texts = [(k, formats.ALL[k](doc)) for k in dict.fromkeys(kinds)] + [("json", json.dumps(doc, ensure_ascii=False, indent=1))]
     try:
         for k, text in texts:
             write(f"{base}.{k}.part", text, final=False)
@@ -128,6 +128,11 @@ def synced(path):
     return any(x in p for x in ("/Library/Mobile Documents/", "/Library/CloudStorage/", "/Dropbox/"))
 
 
+def check_sync(folder, allow):
+    if not allow and synced(folder):
+        raise Stop(t("Папка результатов синхронизируется с облаком. Для подтверждения укажите --allow-synced.", "The results folder is synced to a cloud. Confirm with --allow-synced."))
+
+
 def plan(o):
     """What the launcher has to open for this run: (mode, input, folder, work key, result name)."""
     if o.doctor:
@@ -141,11 +146,11 @@ def plan(o):
     if o.rename or o.update_terms:
         if not src.endswith(".json"):
             raise Stop(t("Укажите файл результата .json.", "Give the .json file of a result."))
+        check_sync(os.path.dirname(src), o.allow_synced)
         return "rename", src, os.path.dirname(src), "", ""
     if o.length:
         return "length", src, "", "", ""
-    if synced(out) and not o.allow_synced:
-        raise Stop(t("Папка результатов синхронизируется с облаком. Выберите другую (--out) или подтвердите: --allow-synced.", "The results folder is synced to a cloud. Choose another one (--out) or confirm with --allow-synced."))
+    check_sync(out, o.allow_synced)
     if not os.path.isdir(out):
         raise Stop(t("Папка результатов не найдена.", "Results folder not found."))
     st = os.stat(src)
@@ -188,8 +193,8 @@ def transcribe(o, kinds):
         child("asr", work, afile)
     t2 = time.time()
     diar, words = (json.load(open(os.path.join(work, f), encoding="utf-8")) for f in (dfile, afile))
-    words, changed = terms.apply(words)
     words, order = assign(words, diar["exclusive"], diar["segments"])
+    words, changed = terms.apply(words)
     warnings = []
     if o.speakers != "auto" and diar["found"] != o.speakers:
         warnings.append(t(f"Задано спикеров: {o.speakers}, а разделить удалось {diar['found']}. Проверьте подписи спикеров.", f"Speakers asked for: {o.speakers}, told apart: {diar['found']}. Check the speaker labels."))
@@ -201,7 +206,7 @@ def transcribe(o, kinds):
     doc = {"version": VERSION, "lang": t("ru", "en"), "source": {"name": os.path.basename(src), "duration": round(dur, 2)},
            "settings": {"speakers": o.speakers, "precision": "int8", "speaker_threshold": diar["keep"]},
            "speakers": dict(sorted(names.items())), "warnings": warnings,
-           "segments": [[a, b, order.setdefault(k, len(order) + 1)] for a, b, k in diar["segments"]], "words": words}
+           "segments": [[a, b, order[k]] for a, b, k in diar["segments"]], "words": words}
     result = os.path.join(work, "result")  # the launcher moves it next to the recordings
     shutil.rmtree(result, ignore_errors=True)
     os.mkdir(result, 0o700)
@@ -230,12 +235,13 @@ def revise(o, kinds):
     have = [k for k in formats.ALL if any(os.path.exists(f"{base}{x}.{k}") for x in ("", " (ваши правки)", " (your edits)"))]
     edited = [k for k in have if os.path.exists(f"{base}.{k}")
               and open(f"{base}.{k}", encoding="utf-8", errors="replace").read() != formats.ALL[k](doc)]
+    requested = set(kinds) if o.formats else set()
     if o.update_terms:
         old = {(w["s"], w["w"]) for w in doc["words"] if "orig" in w}
         doc["words"], _ = Terms(TERMS).apply(heard(doc["words"]))
         changed = {s for s, _ in old ^ {(w["s"], w["w"]) for w in doc["words"] if "orig" in w}}
         say(t(f"Исправлено терминов: {len(changed)}.", f"Terms corrected: {len(changed)}."))
-        if not changed:
+        if not changed and not o.rename and requested.issubset(have):
             print(folder or ".")
             return
     for part in o.rename.split(",") if o.rename else ():
@@ -251,7 +257,7 @@ def revise(o, kinds):
                 n, keep = n + 1, t(f"{base} (ваши правки {n + 1}).{k}", f"{base} (your edits {n + 1}).{k}")
             os.rename(f"{base}.{k}", keep)
             say(t(f"Файл .{k} был исправлен вручную, он сохранён как «{os.path.basename(keep)}».", f"The .{k} file had been edited by hand. It is kept as “{os.path.basename(keep)}”."))
-    save(doc, folder or ".", stem, sorted(set(have) | set(kinds if o.formats else [])), keep_edited)
+    save(doc, folder or ".", stem, sorted(set(have) | requested), keep_edited)
     print(folder or ".")
 
 

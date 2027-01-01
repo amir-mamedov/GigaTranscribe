@@ -86,6 +86,8 @@ import SwiftUI
         // suggestions
         let text = "Мы смотрели датадог вчера. Потом в датадоге, через датадогом и снова созвонились с Анной про апиай, за гейтвеем, эксельку и роудмапа обычный какой-то стол по-моему кое-что"
         let words = text.split(separator: " ").map { Transcript.Word(w: String($0), orig: nil) } + [Transcript.Word(w: "API", orig: "апиай")]
+        let original = try JSONDecoder().decode(Transcript.Word.self, from: Data(#"{"w":"Old","orig":"гит хаб","orig_words":[{"w":"гит","s":0,"e":0.2},{"w":"хаб","s":0.8,"e":1}],"s":0,"e":1}"#.utf8))
+        check("original word times used for dictionary preview", pending([original], Glossary(text: "New = хаб\n")) == 2)
         let fresh = Glossary(text: source), s = suggestions(in: words, glossary: fresh, known: known)
         check("forms joined, known words skipped: \(s.map(\.word))", s.map(\.word) == ["датадог", "роудмап"])
         check("count and spelling", s.first?.count == 3 && s.first?.guess == "Datadog")
