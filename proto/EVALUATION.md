@@ -29,6 +29,31 @@ RTF divides wall time by audio duration. The CLI rounds stage times to seconds. 
 
 The comparison uses each first run once. Whisper added 20.53 and 16.17 seconds on CPU, with peaks of 928 and 921 MiB. Fusion took about 0.04 seconds per file, measured in fresh Python processes with peak RSS below 21 MiB. The serial estimate sums elapsed times and takes the largest peak across stages. It excludes scoring and any future integration overhead. Whisper.cpp 1.9.5 used large-v3-turbo Q5, four threads, Russian, no hints and model SHA-256 `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`.
 
+## Checks on public recordings
+
+These checks used the v1.4 models, the shipped dictionary and the combined development build at 86337ba. The samples were selected for a quick check. Their results do not estimate accuracy on Russian technical meetings. Overlap with model training data is unknown.
+
+### Russian read speech
+
+From [FLEURS, Conneau et al.](https://huggingface.co/datasets/google/fleurs/tree/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/ru_ru) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), take the first recording of each of the first 30 distinct sentence IDs in test.tsv, in file order. Convert to 16 kHz mono PCM, append 0.5 seconds of silence after each clip and concatenate. Recognize the 335.64-second file with single-speaker segmentation. Pool the raw reference sentences and normalize both sides with score.py.
+
+The baseline and the hybrid each produced 20 edits over 551 reference words (3.63% WER). The additional CPU recognition pass took 234.54 seconds. No reference phrase matched the locked vocabulary, so this sample cannot measure technical term recall.
+
+As a separate speaker-count check, repeat the first two clips in sequence three times. Both automatic selection and a request for two speakers returned two distinct segment labels. On both short synthetic clips above, automatic selection and a request for two returned one. The selected thresholds were 0.0000001 and 0.1 respectively in both experiments. Repetition and alternating clean recordings do not simulate overlapping conversation.
+
+### English meetings
+
+Use the first 180 seconds from each of four distinct meeting series in the first IHM test shard of [AMI, McCowan et al.](https://groups.inf.ed.ac.uk/ami/corpus/) ([processed recordings and labels](https://huggingface.co/datasets/diarizers-community/ami/tree/8cdaae2eaf968f3b000b6eb1204ab9b8db006ed0/ihm), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Clip the reference intervals at 180 seconds. Run automatic speaker selection on the headset mix. Count distinct speaker IDs in the segments and compute DER with the conventions below.
+
+| Meeting | Reference speakers | Detected speakers | DER |
+| --- | ---: | ---: | ---: |
+| EN2002b | 4 | 4 | 25.24% |
+| TS3003a | 4 | 2 | 12.40% |
+| ES2004c | 4 | 2 | 15.55% |
+| IS1009a | 4 | 4 | 13.63% |
+
+Pooled DER was 16.04% across 386.994 reference speaker-seconds. Two clips had too few detected speakers. The other two show that a correct count can still hide timing or attribution errors. No English word scores were computed.
+
 ## Reproduce the smoke test
 
 Run from the repository root with Python 3.12. The optional evaluation packages stay outside the application. Use a fresh output directory and locally installed Milena and Lesya voices, FFmpeg, the transcription CLI and whisper-cli. Set `WHISPER_MODEL` to a local model. Check that the CLI dictionary matches the vocabulary hash in `proto/freeze.json` before running. Keep any personal dictionary separate.
