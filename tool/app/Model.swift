@@ -65,7 +65,15 @@ private final class Mailbox: @unchecked Sendable {
     @Published private(set) var glossary = Glossary(text: "")
     @Published private(set) var results: [URL] = []
     @Published private(set) var recent: [Recent] = []
-    @Published var result: URL? { didSet { if result != oldValue { hints = []; correctable = 0; fixNote = nil; findHints() } } }
+    @Published var result: URL? {
+        didSet {
+            guard result != oldValue else { return }
+            cancelNaming()
+            hints = []; correctable = 0; fixNote = nil; findHints()
+        }
+    }
+    @Published private(set) var scanning = false
+    @Published private(set) var loadingSpeakers = false
     @Published private(set) var hints: [Suggestion] = []
     @Published private(set) var hintsProblem: String?
     @Published private(set) var searching = false
@@ -87,18 +95,22 @@ private final class Mailbox: @unchecked Sendable {
     let bundle: URL, home: URL
     private let terms: GlossaryFile
     @Published private var job: Process?
+    private let spellingAvailable: @MainActor () -> Bool
     private var search: Task<Void, Never>?
+    private var scan, loadNames, loadSpeakers: Task<Void, Never>?
+    private var completed: (path: String, notes: [String], took: Double?)?
     private var activity: NSObjectProtocol?
     var folder: URL { home.appendingPathComponent("Transcripts") }
 
-    init(bundle: URL, home: URL) {
+    init(bundle: URL, home: URL, spellingAvailable: @escaping @MainActor () -> Bool = { russianAvailable }) {
+        self.spellingAvailable = spellingAvailable
         self.bundle = bundle
         self.home = home
         terms = GlossaryFile(url: home.appendingPathComponent("Transcripts/terms.txt"), template: bundle.appendingPathComponent("terms.default.txt"))
         reload()
     }
 
-    var busy: Bool { job != nil }
+    var busy: Bool { job != nil || phase == .running }
 
     func applyLook() { NSApp?.appearance = look == .system ? nil : NSAppearance(named: look == .dark ? .darkAqua : .aqua) }
 
@@ -162,7 +174,8 @@ private final class Mailbox: @unchecked Sendable {
         guard !busy, let file else { return }
         reload()
         if let p = glossary.problem { phase = .failed(p + L(" Это можно сделать на вкладке «Словарь».", " You can do that in the Dictionary section.")); return }
-        proposed = typedNames; waiting = nil
+        cancelNaming()
+        proposed = typedNames
         nameNote = nil; progress = nil; status = L("Проверяю файлы программы…", "Checking the program files…"); phase = .running
         began = awake(); textBegan = nil; heardVoices = false
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: L("Расшифровка записи", "Transcribing a recording"))
@@ -177,24 +190,31 @@ private final class Mailbox: @unchecked Sendable {
             }
             // a continued run skips stages and says nothing about the speed
             let took = heardVoices && textBegan != nil ? awake() - began : nil
+            completed = (out, notes, took)
             reload()
-            guard let json = finished(out) else {
-                phase = .failed(L("Расшифровка закончена, но её папка не найдена. Посмотрите в папке Transcripts.", "The transcription is finished, but its folder was not found. Look in the Transcripts folder."))
-                return
-            }
-            phase = .done(json, notes)
-            result = json
-            if let took { learn(json, took) }
-            if !proposed.isEmpty { if edit == nil { nameSpeakers(json) } else { waiting = json } }
-            NSApp?.requestUserAttention(.informationalRequest)
         }
+    }
+
+    private func finish(_ json: URL?) {
+        guard let completed else { return }
+        self.completed = nil
+        guard let json else {
+            phase = .failed(L("Расшифровка закончена, но её папка не найдена. Посмотрите в папке Transcripts.", "The transcription is finished, but its folder was not found. Look in the Transcripts folder."))
+            return
+        }
+        phase = .done(json, completed.notes)
+        result = json
+        if let took = completed.took { learn(json, took) }
+        if !proposed.isEmpty { if edit == nil { nameSpeakers(json) } else { waiting = json } }
+        NSApp?.requestUserAttention(.informationalRequest)
     }
 
     /// The recognizer notices within a second that its launcher is gone. Finished stages stay for the next start.
     func stop() {
-        guard let job, phase == .running else { return }
+        guard phase == .running else { return }
+        completed = nil
         phase = .stopped
-        job.terminate()
+        job?.terminate()
     }
 
     func quit() { job?.terminate(); ruler?.terminate() }
@@ -250,7 +270,7 @@ private final class Mailbox: @unchecked Sendable {
     }
 
     /// The .json in the folder printed by the launcher, which must be one of the listed results.
-    private func finished(_ path: String) -> URL? {
+    nonisolated private static func finished(_ path: String, in results: [URL]) -> URL? {
         guard path.hasPrefix("/"), !path.contains("\n") else { return nil }
         let want = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
         return results.first { $0.deletingLastPathComponent().resolvingSymlinksInPath().path == want }
@@ -276,20 +296,39 @@ private final class Mailbox: @unchecked Sendable {
             let g = try terms.read()
             if g.text != glossary.text { glossary = g; findHints() }
         } catch { self.error = error.localizedDescription }
+        scan?.cancel()
+        scanning = true
+        let folder = folder, path = completed?.path
+        scan = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let (list, days, finished) = await Self.library(folder, path)
+            guard !Task.isCancelled, let self else { return }
+            scanning = false
+            if list != results { results = list; findNames() }
+            if days != recent { recent = days }
+            // Read the selection now. It may have changed during the scan.
+            if result.map({ !list.contains($0) }) ?? true { result = list.first }
+            finish(finished)
+        }
+    }
+
+    nonisolated private static func library(_ folder: URL, _ path: String?) async -> ([URL], [Recent], URL?) {
         let fm = FileManager.default, keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
         let dirs = (try? fm.contentsOfDirectory(at: folder.resolvingSymlinksInPath(), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
-        let found = dirs.flatMap { (try? fm.contentsOfDirectory(at: $0, includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? [] }
+        let found = dirs.flatMap { dir -> [URL] in
+            guard !Task.isCancelled else { return [] }
+            return (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
+        }
             .filter { $0.pathExtension == "json" }
             .compactMap { u -> (URL, Date)? in
                 guard let v = try? u.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { return nil }
                 return (u, v.contentModificationDate ?? .distantPast)
             }
+        guard !Task.isCancelled else { return ([], [], nil) }
         let list = found.sorted { $0.1 > $1.1 }.map(\.0)
-        if list != results { results = list; findNames() }
         // by the day of the transcription: names and corrections rewrite the files later
         let days = list.map { Recent(json: $0, made: (try? $0.deletingLastPathComponent().resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast) }.sorted { $0.made > $1.made }
-        if days != recent { recent = days }
-        if result == nil || !results.contains(result!) { result = results.first }
+        return (list, days, path.flatMap { finished($0, in: list) })
     }
 
     /// Long work runs outside the main thread; the spelling service is asked from here in small portions.
@@ -297,22 +336,23 @@ private final class Mailbox: @unchecked Sendable {
         search?.cancel()
         hintsProblem = nil
         guard let result else { hints = []; correctable = 0; searching = false; return }
-        guard russianAvailable else {
-            hintsProblem = L("В macOS не найден русский словарь для проверки правописания. Включите его в настройках клавиатуры, раздел «Правописание».", "macOS has no Russian dictionary for spell checking. Turn it on in Keyboard settings, under Spelling.")
-            return
-        }
         searching = true
-        let g = glossary
+        let g = glossary, spelling = spellingAvailable()
         search = Task { [weak self] in
-            let first = await Task.detached(priority: .userInitiated) { () -> Result<(Transcript, [String: [Int]], Int), Error> in
-                Result { let t = try Transcript.load(result); return (t, unfamiliar(t.words, g), pending(t.words, g)) }
-            }.value
+            guard !Task.isCancelled else { return }
+            let first = await Self.preview(result, g, spelling)
             if Task.isCancelled { return }
             switch first {
             case .failure(let e):
                 self?.hints = []; self?.correctable = 0; self?.hintsProblem = e.localizedDescription
             case .success(let (t, places, n)):
                 self?.correctable = n
+                guard spelling else {
+                    self?.hints = []
+                    self?.hintsProblem = L("Для подсказок включите проверку правописания на русском языке в настройках клавиатуры macOS. Исправления по словарю доступны и без неё.", "Enable Russian spell checking in macOS Keyboard settings for suggestions. You can still apply your dictionary.")
+                    self?.searching = false
+                    return
+                }
                 var unknown: [String: [Int]] = [:]
                 let words = places.sorted { ($0.value.count, $1.key) > ($1.value.count, $0.key) }.prefix(20_000).map(\.key)
                 for i in stride(from: 0, to: words.count, by: 100) {
@@ -327,6 +367,14 @@ private final class Mailbox: @unchecked Sendable {
                 self?.hints = list
             }
             self?.searching = false
+        }
+    }
+
+    nonisolated private static func preview(_ url: URL, _ glossary: Glossary, _ spelling: Bool) async -> Result<(Transcript, [String: [Int]], Int), Error> {
+        Result {
+            let t = try Transcript.load(url)
+            try Task.checkCancellation()
+            return (t, spelling ? unfamiliar(t.words, glossary) : [:], pending(t.words, glossary))
         }
     }
 
@@ -366,14 +414,37 @@ private final class Mailbox: @unchecked Sendable {
 
     /// Opens «Кто есть кто». The voices are numbered by first appearance, so typed names are only a proposal.
     func nameSpeakers(_ json: URL) {
-        do {
-            let t = try Transcript.load(json), v = voices(t)
-            if v.isEmpty { throw Problem(L("В этой расшифровке нет спикеров.", "This transcript has no speakers.")) }
-            var left = proposed, names: [Int: String] = [:]
-            let fresh = phase.json == json && !v.contains(where: \.isNamed)
-            for x in v { names[x.id] = x.isNamed ? x.name : fresh && !left.isEmpty ? left.removeFirst() : "" }
-            naming = Naming(json: json, voices: v, lang: t.lang, names: names)
-        } catch { self.error = error.localizedDescription }
+        cancelNaming()
+        loadingSpeakers = true
+        loadSpeakers = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let loaded = await Self.speakerInfo(json)
+            guard !Task.isCancelled, let self else { return }
+            loadingSpeakers = false
+            do {
+                let (v, lang) = try loaded.get()
+                if v.isEmpty { throw Problem(L("В этой расшифровке нет спикеров.", "This transcript has no speakers.")) }
+                var left = proposed, names: [Int: String] = [:]
+                let fresh = phase.json == json && !v.contains(where: \.isNamed)
+                for x in v { names[x.id] = x.isNamed ? x.name : fresh && !left.isEmpty ? left.removeFirst() : "" }
+                if edit == nil { naming = Naming(json: json, voices: v, lang: lang, names: names) }
+                else { waiting = json }
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func cancelNaming() {
+        loadSpeakers?.cancel()
+        loadingSpeakers = false
+        waiting = nil
+    }
+
+    nonisolated private static func speakerInfo(_ json: URL) async -> Result<([Voice], String?), Error> {
+        Result {
+            let t = try Transcript.load(json)
+            try Task.checkCancellation()
+            return (voices(t), t.lang)
+        }
     }
 
     /// An empty field gives the voice its number back.
@@ -397,31 +468,42 @@ private final class Mailbox: @unchecked Sendable {
     /// Names already used in the last transcripts.
     func findNames() {
         let list = Array(results.prefix(20))
-        Task { [weak self] in
-            let found = await Task.detached(priority: .utility) { () -> [String] in
-                var out: [String] = []
-                for u in list {
-                    guard let t = try? Transcript.load(u) else { continue }
-                    for v in voices(t) where v.isNamed && !out.contains(tidyName(v.name)) { out.append(tidyName(v.name)) }
-                    if out.count >= 15 { break }
-                }
-                return Array(out.prefix(15))
-            }.value
+        loadNames?.cancel()
+        loadNames = Task(priority: .utility) { [weak self] in
+            let found = await Self.previousNames(list)
+            guard !Task.isCancelled else { return }
             self?.usedNames = found
         }
+    }
+
+    nonisolated private static func previousNames(_ list: [URL]) async -> [String] {
+        var out: [String] = []
+        for u in list {
+            if Task.isCancelled { break }
+            guard let t = try? Transcript.load(u) else { continue }
+            for v in voices(t) where v.isNamed && !out.contains(tidyName(v.name)) { out.append(tidyName(v.name)) }
+            if out.count >= 15 { break }
+        }
+        return Array(out.prefix(15))
     }
 
     /// Applies the dictionary to the chosen transcript without recognizing it again.
     func fixTranscript() {
         guard !busy, let target = result else { return }
+        cancelNaming()
+        if nameNote?.json == target { nameNote = nil }
         fixing = true; fixNote = nil
         launch([target.path, "--update-terms"]) { [weak self] code, _, notes in
             guard let self else { return }
             fixing = false
-            if result == target {
-                fixNote = notes.isEmpty ? (code == 0 ? L("Готово.", "Done.") : L("Не удалось исправить расшифровку.", "Could not correct the transcript.")) : notes.joined(separator: "\n")
-                findHints()
+            if code != 0 {
+                let name = target.deletingLastPathComponent().lastPathComponent
+                let message = L("Не удалось исправить расшифровку «\(name)».", "Could not correct the transcript “\(name)”.")
+                self.error = ([message] + notes).joined(separator: "\n")
             }
+            guard result == target else { return }
+            if code == 0 { fixNote = notes.isEmpty ? L("Готово.", "Done.") : notes.joined(separator: "\n") }
+            findHints()
         }
     }
 }

@@ -1,5 +1,5 @@
 // Tests of the window's logic, its views and its work with the real recognizer. Synthetic data only, unless a recording is given.
-// Build: swiftc -swift-version 5 -o T tests/app_test.swift app/{Language,Estimate,About,Core,Spelling,Model,Views}.swift -parse-as-library
+// Build: swiftc -O -swift-version 5 -o T tests/app_test.swift app/{Language,Estimate,About,Core,Spelling,Model,Views}.swift -parse-as-library
 // Run:   T TERMS_TXT SCRATCH_DIR [DEV_TREE RECORDING]   (about 90 s with two voices that take turns)
 import AppKit
 import Combine
@@ -30,6 +30,114 @@ import SwiftUI
 }
 
 @main struct Tests {
+    // Set PROFILE_LIBRARY=1 for a synthetic latency probe. Time only work that blocks the caller.
+    @MainActor static func profile(_ root: URL) throws {
+        let home = root.appendingPathComponent("profile"), fm = FileManager.default
+        try fm.createDirectory(at: home.appendingPathComponent("Transcripts"), withIntermediateDirectories: true)
+        try Data().write(to: home.appendingPathComponent("Transcripts/terms.txt"))
+        let model = Model(bundle: root, home: home)
+        _ = wait(5) { !model.scanning }
+        for i in 0..<1000 {
+            let folder = model.folder.appendingPathComponent("meeting-\(i)")
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(#"{"version":1,"words":[]}"#.utf8).write(to: folder.appendingPathComponent("meeting.json"))
+        }
+        let large = root.appendingPathComponent("large.json")
+        let word = #"{"w":"привет","s":0.0,"e":0.2,"sp":1}"#
+        let json = #"{"version":1,"speakers":{"1":"Speaker 1"},"words":["# + String(repeating: word + ",", count: 250_000) + word + "]}"
+        try Data(json.utf8).write(to: large)
+        let before = awake()
+        model.reload()
+        let scan = awake() - before
+        check("all results loaded", wait(30) { model.results.count == 1000 })
+        var pulse = false
+        let start = awake()
+        model.nameSpeakers(large)
+        let load = awake() - start
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { pulse = model.loadingSpeakers }
+        check("names ready", wait(30) { model.naming?.json == large })
+        check("main thread can respond while reading names", pulse)
+        print("1000 folders, \(json.utf8.count) bytes. Synchronous reload \(scan * 1000) ms, nameSpeakers \(load * 1000) ms")
+    }
+
+    @MainActor static func checkTimes(_ root: URL) throws {
+        let file = root.appendingPathComponent("times.json")
+        let nested = #"{"version":1,"words":[{"w":"API","orig":"апиай","orig_words":[{"w":"апиай","s":0,"e":1e20}],"s":0,"e":1}]}"#
+        try Data(nested.utf8).write(to: file)
+        check("invalid original interval rejected", (try? Transcript.load(file)) == nil)
+        for (start, end, valid) in [(0.0, 0.0, true), (3.4, 4.1, true), (-1, 0, false), (2, 1, false), (1e20, 1e20, false)] {
+            let json = #"{"version":1,"words":[{"w":"API","orig":"апиай","s":\#(start),"e":\#(end)}]}"#
+            try Data(json.utf8).write(to: file)
+            do {
+                _ = try Transcript.load(file)
+                check("legacy interval \(start)–\(end)", valid)
+            } catch {
+                check("invalid interval \(start)–\(end)", !valid && error.localizedDescription.contains("врем"))
+            }
+        }
+    }
+
+    @MainActor static func checkCorrections(_ root: URL) throws {
+        let fm = FileManager.default, bundle = root.appendingPathComponent("mock"), home = bundle.appendingPathComponent("home")
+        let dir = home.appendingPathComponent("Transcripts/meeting")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "API = апиай\n".write(to: bundle.appendingPathComponent("terms.default.txt"), atomically: true, encoding: .utf8)
+        let launcher = bundle.appendingPathComponent("transcribe")
+        let script = """
+        #!/bin/sh
+        if [ "$2" = "--speakers" ]; then
+            /bin/mkdir "$HOME/Transcripts/new" || exit 1
+            /bin/cp "$HOME/Transcripts/meeting/meeting.json" "$HOME/Transcripts/new/new.json" || exit 1
+            echo "$HOME/Transcripts/new"
+            exit 0
+        fi
+        if [ "$2" = "--rename" ]; then exit 0; fi
+        if [ ! -f "$HOME/retry" ]; then echo "Write failed" >&2; exit 1; fi
+        /bin/mv "$HOME/retry" "$1" || exit 1
+        echo "Updated" >&2
+        """
+        try script.write(to: launcher, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: launcher.path)
+        let doc = #"{"version":1,"speakers":{"1":"Speaker 1"},"words":[{"w":"апиай","s":0,"e":0.2,"sp":1}]}"#
+        try Data(doc.utf8).write(to: dir.appendingPathComponent("meeting.json"))
+        let model = Model(bundle: bundle, home: home, spellingAvailable: { false })
+        model.tab = .hints
+        check("manual corrections available without spelling", wait(5) { model.correctable == 1 && !model.searching } && model.hintsProblem?.contains("правописания") == true)
+        guard let file = model.result else { return }
+        picture(model, root.deletingLastPathComponent().appendingPathComponent("shot-no-spelling.png").path)
+        model.nameSpeakers(file)
+        if wait(5, until: { model.naming != nil }), let sheet = model.naming {
+            model.naming = nil
+            model.rename(sheet, [1: "Анна"])
+        }
+        check("rename note present before failure", wait(5) { model.nameNote != nil })
+        model.fixTranscript()
+        check("failed correction identifies transcript despite pending changes", wait(5) { !model.fixing && !model.searching } && model.correctable == 1 && model.error?.contains("meeting") == true && model.error?.contains("Write failed") == true)
+        model.error = nil
+        let updated = doc.replacingOccurrences(of: #""w":"апиай""#, with: #""w":"API","orig":"апиай""#)
+        try Data(updated.utf8).write(to: home.appendingPathComponent("retry"))
+        model.fixTranscript()
+        check("retry clears stale notices", wait(5) { !model.fixing && !model.searching } && model.correctable == 0 && model.nameNote == nil && model.error == nil && model.fixNote == "Updated")
+        let other = file.deletingLastPathComponent().appendingPathComponent("other.json")
+        try Data(doc.utf8).write(to: other)
+        model.reload()
+        model.result = other
+        model.nameSpeakers(other)
+        model.result = file
+        model.nameSpeakers(file)
+        model.result = other
+        check("latest selection wins during refresh", wait(5) { !model.scanning && !model.searching && !model.loadingSpeakers } && model.result == other && model.correctable == 1 && model.naming == nil && model.fixNote == nil)
+        model.nameSpeakers(file)
+        model.nameSpeakers(other)
+        check("only the last naming sheet opens", wait(5) { !model.loadingSpeakers } && model.naming?.json == other)
+        model.naming = nil
+        model.file = home.appendingPathComponent("new.wav")
+        model.names[0] = "Анна"
+        model.start()
+        check("new transcription selected after background scan", wait(5) { !model.busy && !model.loadingSpeakers } &&
+              model.result?.lastPathComponent == "new.json" && model.phase.json == model.result && model.naming?.names[1] == "Анна")
+    }
+
     @MainActor static func main() throws {
         setbuf(stdout, nil)
         let a = CommandLine.arguments, fm = FileManager.default
@@ -128,11 +236,18 @@ import SwiftUI
         check("time in words, rounded up", [20, 55, 70, 630, 3600, 4210].map { roughly($0) } == ["меньше минуты", "около минуты", "около 2 мин", "около 11 мин", "около 1 ч", "около 1 ч 11 мин"] && clock(2530) == "42:10" && clock(8880) == "2:28:00")
 
         // model with its own home folder
-        let root = URL(fileURLWithPath: a[2]).appendingPathComponent("app-\(UUID().uuidString)"), home = root.appendingPathComponent("home")
+        let root = URL(fileURLWithPath: a[2]).absoluteURL.resolvingSymlinksInPath().appendingPathComponent("app-\(UUID().uuidString)"), home = root.appendingPathComponent("home")
         defer { try? fm.removeItem(at: root) }
         try fm.createDirectory(at: home, withIntermediateDirectories: true)
         let tree = a.count > 4 ? URL(fileURLWithPath: a[3]) : root
         if a.count <= 4 { try source.write(to: root.appendingPathComponent("terms.default.txt"), atomically: true, encoding: .utf8) }
+        try checkTimes(root)
+        if ProcessInfo.processInfo.environment["PROFILE_LIBRARY"] == "1" {
+            try profile(root)
+            if failed > 0 { throw Problem("Profile checks failed") }
+            return
+        }
+        try checkCorrections(root)
         let m = Model(bundle: tree, home: home), file = home.appendingPathComponent("Transcripts/terms.txt")
         check("dictionary created on first start, private", (try fm.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int) == 0o600 && m.error == nil)
         try source.write(to: file, atomically: true, encoding: .utf8); m.reload()
@@ -141,7 +256,7 @@ import SwiftUI
         let doc: [String: Any] = ["version": 1, "source": ["name": "встреча.mkv", "duration": 60], "speakers": ["1": "Спикер 1"], "warnings": [], "segments": [[0, 60, 1]],
                                   "words": (text + " " + text + " бэдрок и бэдроком, кастомер и кастомеры").split(separator: " ").enumerated().map { ["w": String($1), "s": Double($0) / 2, "e": Double($0) / 2 + 0.4, "p": -0.1, "sp": 1] as [String: Any] }]
         try JSONSerialization.data(withJSONObject: doc).write(to: dir.appendingPathComponent("встреча.json"))
-        let settled = { _ = wait(20) { !m.searching } }
+        let settled = { _ = wait(20) { !m.scanning && !m.searching } }
         m.reload(); settled()
         check("finished transcript found, hints shown", m.result != nil && m.hints.contains { $0.word == "бэдрок" })
         check("listed among the finished ones", m.recent.map(\.name) == ["встреча"] && m.recent[0].made.timeIntervalSinceNow > -60)
@@ -210,18 +325,18 @@ import SwiftUI
             check("names written: \(m.nameNote?.text ?? "")", try Transcript.load(m.result!).speakers == ["1": "Борис Ив", "2": "Анна = я"] && m.nameNote == .init(json: m.result!, text: "Имена подписаны.")
                   && String(contentsOf: m.textFile(m.result!)!, encoding: .utf8).contains("Борис Ив:"))
             check("used names offered later", wait(10) { m.usedNames == ["Борис Ив", "Анна = я"] })
-            m.nameSpeakers(m.result!); check("given names are kept when opened again", m.naming?.names == [1: "Борис Ив", 2: "Анна = я"])
+            m.nameSpeakers(m.result!); _ = wait(5) { !m.loadingSpeakers }; check("given names are kept when opened again", m.naming?.names == [1: "Борис Ив", 2: "Анна = я"])
             if let n = m.naming { m.naming = nil; m.rename(n, [1: "", 2: "Анна = я"]); _ = wait(60) { !m.busy } }
             check("empty field gives the number back", try Transcript.load(m.result!).speakers == ["1": "Спикер 1", "2": "Анна = я"])
             picture(m, a[2] + "/shot-done.png")
             let other = m.results.first { $0 != m.result }!   // another transcript, damaged meanwhile
-            m.nameSpeakers(other); if let n = m.naming { m.naming = nil; try "{}".write(to: other, atomically: true, encoding: .utf8); m.rename(n, [1: "Вера"]); _ = wait(60) { !m.busy } }
+            m.nameSpeakers(other); _ = wait(5) { !m.loadingSpeakers }; if let n = m.naming { m.naming = nil; try "{}".write(to: other, atomically: true, encoding: .utf8); m.rename(n, [1: "Вера"]); _ = wait(60) { !m.busy } }
             check("failed renaming is reported: \(m.error ?? "")", m.error?.hasPrefix("Не удалось подписать имена.\nЭто не файл") == true && m.nameNote?.json != other); m.error = nil
             m.choose(rec); check("names do not pass to the next recording", m.typedNames.isEmpty && m.usedNames.contains("Анна = я"))
             try fm.removeItem(at: rec); m.start(); _ = wait(60) { !m.busy }
             check("missing file explained: \(m.phase)", m.phase == .failed("Файл не найден."))
         }
         print(failed == 0 ? "all passed" : "FAILED \(failed)")
-        exit(failed == 0 ? 0 : 1)
+        if failed > 0 { exit(1) }
     }
 }
