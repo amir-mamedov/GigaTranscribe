@@ -59,12 +59,12 @@ out.append(comp("application", "cpython", sys.version.split()[0], "PSF-2.0", "py
                 [os.path.join(dest, "python/bin/python3.12"), os.path.join(dest, "python/lib/libpython3.12.dylib")]))
 out.append(comp("application", "ffmpeg", src[0].split()[1], "LGPL-2.1-or-later", "built from the signed release, " + src[1],
                 [os.path.join(dest, "bin/ffmpeg"), os.path.join(dest, "bin/ffprobe")]))
-out.append(comp("application", "Transcribe.app", "1.3.3", "MITNC-1.1", "window, built from app/*.swift; system frameworks only", tree("Transcribe.app")))
+out.append(comp("application", "GigaTranscribe.app", "1.4", "MITNC-1.1", "window, built from app/*.swift; system frameworks only", tree("GigaTranscribe.app")))
 out.append(comp("machine-learning-model", "GigaAM v4 RNNT", "export of 2026-12-31", "MIT",
                 "ONNX exported from the official checkpoint, debug notes removed; GigaAM source 323ca69, onnx-asr 4c4172a", tree("models/gigaam-v4-rnnt")))
 out.append(comp("machine-learning-model", "avencera/speakrs-models", "67f963b6a1d94fcd4678948237b3cc8bd69bf1d8",
                 "CC-BY-4.0 and MIT, see THIRD_PARTY.md", "Core ML and PLDA files from Hugging Face", tree("models/speakrs")))
 json.dump({"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
-           "metadata": {"component": {"type": "application", "name": "OfflineTranscriber", "version": "1"}},
+           "metadata": {"component": {"type": "application", "name": "GigaTranscribe", "version": "1.4"}},
            "components": out}, open(os.path.join(dest, "SBOM.json"), "w"), ensure_ascii=False, indent=1)
 print("components:", len(out), "; licence files:", sum(len(f) for _, _, f in os.walk(lic)))

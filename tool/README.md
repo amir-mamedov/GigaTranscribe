@@ -6,17 +6,17 @@ The program turns a recording into text with speaker labels. Everything is compu
 
 ## Installation
 
-1. Download `GigaTranscribe-….tar.gz` from the Releases page, compare its checksum with the published one (`shasum -a 256 FILE`) and unpack it. `install.sh` and the `OfflineTranscriber` folder must stay side by side.
+1. Download `GigaTranscribe-….tar.gz` from the Releases page, compare its checksum with the published one (`shasum -a 256 FILE`) and unpack it. `install.sh` and the `GigaTranscribe` folder must stay side by side.
 2. Open Terminal in that folder and run `zsh install.sh`, without sudo.
 
-The package is not signed with an Apple developer certificate and not checked by Apple, so macOS cannot confirm who made it. If you do not want to trust it, build it from the source. The installer compares all files with their checksums and removes the download mark from the installed copy, so macOS will not warn you again. Do not open `Transcribe.app` from the downloaded folder: the program works only after the installation.
+The package is not signed with an Apple developer certificate and not checked by Apple, so macOS cannot confirm who made it. If you do not want to trust it, build it from the source. The installer compares all files with their checksums and removes the download mark from the installed copy, so macOS will not warn you again. Do not open `GigaTranscribe.app` from the downloaded folder: the program works only after the installation.
 
 The script asks for the administrator password once and does two things:
 
-- copies the program and the models (0.7 GB) to `/Library/Application Support/OfflineTranscriber`; the system owns them, and only an administrator can change the files;
+- copies the program and the models (0.7 GB) to `/Library/Application Support/GigaTranscribe`; the system owns them, and only an administrator can change the files;
 - puts the GigaTranscribe window (about 2 MB) in Applications, so that it appears among your apps.
 
-To update, run `install.sh` of the new build. Your dictionary and transcripts stay as they are. To remove the program: `"/Library/Application Support/OfflineTranscriber/uninstall.sh"`.
+To update, run `install.sh` of the new build. Your dictionary, transcripts and settings stay as they are. Versions before 1.4 lay in a folder called `OfflineTranscriber`; the installer removes it. To remove the program: `"/Library/Application Support/GigaTranscribe/uninstall.sh"`.
 
 ## Use
 
@@ -32,7 +32,7 @@ When you choose a recording, the window shows its length and about how long the 
 
 The appearance (light, dark, or Auto as in macOS) and the language are switched at the bottom of the sidebar. At first both follow macOS.
 
-Or in Terminal (for short: `t="/Library/Application Support/OfflineTranscriber/transcribe"`):
+Or in Terminal (for short: `t="/Library/Application Support/GigaTranscribe/transcribe"`):
 
 ```
 "$t" recording.mkv                 # two people, as in most calls

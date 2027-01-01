@@ -115,7 +115,7 @@ import SwiftUI
         isRussian = true
         check("name made safe", tidyName("  Анна,\nБорисовна = я ") == "Анна Борисовна = я")
 
-        check("window in Applications finds the program, a whole folder uses itself", programFolder(of: URL(fileURLWithPath: "/Applications/GigaTranscribe.app")).path == "/Library/Application Support/OfflineTranscriber" && (a.count < 4 || programFolder(of: URL(fileURLWithPath: a[3] + "/Transcribe.app")).lastPathComponent == URL(fileURLWithPath: a[3]).lastPathComponent))
+        check("window in Applications finds the program, a whole folder uses itself", programFolder(of: URL(fileURLWithPath: "/Applications/GigaTranscribe.app")).path == "/Library/Application Support/GigaTranscribe" && (a.count < 4 || programFolder(of: URL(fileURLWithPath: a[3] + "/GigaTranscribe.app")).lastPathComponent == URL(fileURLWithPath: a[3]).lastPathComponent))
         // time estimate
         check("estimate fits the measured runs", abs(expectedTime(length: 600, pace: 1) - 74) < 6 && abs(expectedTime(length: 8880, pace: 1) - 636) < 10)
         check("the promise is on the safe side", promisedTime(length: 600, pace: 1) > 89 && promisedTime(length: 8880, pace: 1) > 636 * 1.3)

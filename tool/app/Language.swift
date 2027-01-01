@@ -4,7 +4,7 @@ import Foundation
 func programFolder(of app: URL) -> URL {
     let beside = app.resolvingSymlinksInPath().deletingLastPathComponent()
     let whole = beside.path != "/Applications" && FileManager.default.fileExists(atPath: beside.appendingPathComponent("MANIFEST.sha256").path)
-    return whole ? beside : URL(fileURLWithPath: "/Library/Application Support/OfflineTranscriber")
+    return whole ? beside : URL(fileURLWithPath: "/Library/Application Support/GigaTranscribe")
 }
 
 /// Messages come in pairs: L(Russian, English).

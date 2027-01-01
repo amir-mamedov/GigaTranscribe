@@ -35,10 +35,10 @@ cp "$here"/bundle/{transcribe,launch.zsh,verify.zsh,offline.sb,uninstall.sh} "$h
 cp "$here/terms.txt" "$dest/terms.default.txt"; cp "$here/../LICENSE" "$here/THIRD_PARTY.md" "$dest/"
 cp -R "$here"/packaging/licenses/ "$dest/licenses/"
 # The window: our own Swift code and system frameworks only. The ad hoc signature is for this Mac, integrity comes from the manifest.
-app=$dest/Transcribe.app; mkdir -p "$app/Contents"/{MacOS,Resources/{ru,en}.lproj}; cp "$here/app/Info.plist" "$app/Contents/"
+app=$dest/GigaTranscribe.app; mkdir -p "$app/Contents"/{MacOS,Resources/{ru,en}.lproj}; cp "$here/app/Info.plist" "$app/Contents/"
 tmp=$(mktemp -d); swiftc -o "$tmp/icon" "$here/packaging/icon.swift"; "$tmp/icon" "$tmp/AppIcon.iconset"; iconutil -c icns "$tmp/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"; rm -r "${tmp:?}"
 for l in ru en; do echo '"CFBundleName" = "GigaTranscribe";' > "$app/Contents/Resources/$l.lproj/InfoPlist.strings"; done   # tells macOS which languages the app has
-swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-macosx15.0 -o "$app/Contents/MacOS/Transcribe" "$here"/app/*.swift
+swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-macosx15.0 -o "$app/Contents/MacOS/GigaTranscribe" "$here"/app/*.swift
 xattr -cr "$app"; codesign --force --sign - --options runtime "$app"
 if [ "$dev" = --dev ]; then sed -i '' '/^ot_check_owner "\$bundle" || exit 4$/d' "$dest/launch.zsh"; fi
 "$dest/python/bin/python3.12" -I -B -X utf8 "$here/packaging/sbom.py" "$dest" "$proto" "$ff"
@@ -47,7 +47,7 @@ find "$dest" -name .DS_Store -delete
 xattr -cr "$dest"
 # Nothing about the person who builds may be left in the package
 if LC_ALL=C grep -rqaF -e "$HOME" -e "/Users/$(id -un)" "$dest"; then echo "the home folder's path is left in:" >&2; LC_ALL=C grep -rlaF -e "$HOME" -e "/Users/$(id -un)" "$dest" >&2; exit 1; fi
-chmod -R u=rwX,go=rX "$dest"; chmod 755 "$dest"/{transcribe,uninstall.sh} "$app/Contents/MacOS/Transcribe" "$dest"/bin/* "$dest/python/bin/python3.12"
+chmod -R u=rwX,go=rX "$dest"; chmod 755 "$dest"/{transcribe,uninstall.sh} "$app/Contents/MacOS/GigaTranscribe" "$dest"/bin/* "$dest/python/bin/python3.12"
 [ -z "$(find "$dest" ! -type f ! -type d)" ] || { echo "links left in the tree" >&2; exit 1; }
 (cd "$dest" && find . -type f ! -path ./MANIFEST.sha256 -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 > MANIFEST.sha256)
 echo "files $(wc -l < "$dest/MANIFEST.sha256"), $(du -sh "$dest" | cut -f1)"

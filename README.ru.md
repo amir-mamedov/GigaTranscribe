@@ -197,7 +197,7 @@ Whisper оказался самым сильным соперником, и **в
 После установки откройте GigaTranscribe из списка программ. Или в терминале:
 
 ```
-t="/Library/Application Support/OfflineTranscriber/transcribe"
+t="/Library/Application Support/GigaTranscribe/transcribe"
 "$t" запись.mkv                 # двое говорящих
 "$t" запись.mkv --speakers 4    # известное число
 "$t" --rename "1=Анна,2=Борис" результат.json

@@ -3,7 +3,7 @@
 # Language of the messages: the caller's choice, the choice made in the window, the language of macOS.
 ot_language() {
   local l=${OT_LANG:-}
-  [[ -n $l ]] || l=$(/usr/bin/defaults read local.offline-transcriber language 2>/dev/null) ||
+  [[ -n $l ]] || l=$(/usr/bin/defaults read local.gigatranscribe language 2>/dev/null) ||
     l=$(/usr/bin/defaults read -g AppleLanguages 2>/dev/null | /usr/bin/sed -n '2s/[^a-zA-Z-]//gp')
   [[ $l == ru* ]] && print ru || print en
 }

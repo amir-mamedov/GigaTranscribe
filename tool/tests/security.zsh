@@ -9,7 +9,7 @@ check() { if eval "$2"; then (( ++pass )); print "ok    $1"; else (( ++fail )); 
 home=$tmp/home; mkdir -p $home/Transcripts/old $home/Transcripts/.transcribe-work $home/priv
 rec="$home/Transcripts/rec 'я\".m4a"; print x > $rec; print x > $rec.copy; print x > $home/priv/secret; print x > $home/Transcripts/old/old.txt; print x > $home/terms.txt
 work=$home/Transcripts/.transcribe-work/1111111111111111; mkdir -p $work ${work:h}/0000000000000000; print x > ${work:h}/0000000000000000/asr.json
-udt=$(getconf DARWIN_USER_TEMP_DIR); udt=${${udt:A}%/}; dt=$udt/OfflineTranscriber; mkdir -p $dt/TemporaryItems $udt/TemporaryItems
+udt=$(getconf DARWIN_USER_TEMP_DIR); udt=${${udt:A}%/}; dt=$udt/GigaTranscribe; mkdir -p $dt/TemporaryItems $udt/TemporaryItems
 shared=$(mktemp $udt/TemporaryItems/ot-test.XXXXXX)
 cp -cR $tree $tmp/t0; b=$tmp/t0
 $b/python/bin/python3.12 -I -B -c 'import socket,time
@@ -60,7 +60,7 @@ damage "program code" "print >> $sp/ot/cli.py"
 damage "compiled code" "print >> $sp/ot/__pycache__/cli.cpython-312.pyc"
 damage "sandbox profile" 'print "(allow network*)" >> offline.sb'
 damage "ffmpeg replaced" 'cp /usr/bin/true bin/ffmpeg'
-damage "window replaced" 'cp /usr/bin/true Transcribe.app/Contents/MacOS/Transcribe'
+damage "window replaced" 'cp /usr/bin/true GigaTranscribe.app/Contents/MacOS/GigaTranscribe'
 damage "extra .pth file" "print 'import os' > $sp/x.pth"
 damage "extra hidden file" 'print > models/.x'
 damage "file removed" 'rm terms.default.txt'

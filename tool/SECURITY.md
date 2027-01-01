@@ -33,7 +33,7 @@
 - The system log is available. The program does not write transcript text there, but a hijacked one could leave data in the log on this Mac.
 - **The window runs outside the sandbox:** macOS does not allow one sandbox to start another. It contains no network code, but the network is not blocked for it. The “Comparison on GitHub” button hands a fixed address to your browser. It reads finished transcripts and the dictionary, and the words for hints are checked by the spelling service of macOS on this Mac.
 - The window is covered by the same checksums, but they are checked only after it has opened: when a recording is chosen, to read its length, and again when a transcription starts. Until then only root ownership protects it. If the first check fails, only the time estimate is missing; the message comes when you start the transcription.
-- GigaTranscribe in Applications is a copy of the window. Like any program there, it can be replaced by a program running under an administrator's account, and the checksums do not cover the copy. The recognizer and the models stay in the protected folder. The reliable path to the window is `/Library/Application Support/OfflineTranscriber/Transcribe.app`.
+- GigaTranscribe in Applications is a copy of the window. Like any program there, it can be replaced by a program running under an administrator's account, and the checksums do not cover the copy. The recognizer and the models stay in the protected folder. The reliable path to the window is `/Library/Application Support/GigaTranscribe/GigaTranscribe.app`.
 - Before the installation the installer lies in an ordinary folder. It compares the build with a checksum inside itself, but `install.sh` is protected only by your attention.
 - An interrupted recording leaves its sound and partial text in `.transcribe-work` for up to 7 days, then the next run with the same results folder deletes them.
 - Deleted files are not wiped. FileVault protects a stolen Mac; the program does not check whether it is on.
@@ -63,7 +63,7 @@ Full list with checksums: `SBOM.json`; licence texts: `licenses/`.
 | NumPy | 2.6.0 | BSD-3-Clause and others |
 | Python | 3.12.12 | PSF-2.0 |
 | ffmpeg | 9.0.3 | LGPL-2.1-or-later |
-| Window, Transcribe.app | 1.3.3 | MITNC-1.1, system libraries only |
+| Window, GigaTranscribe.app | 1.4 | MITNC-1.1, system libraries only |
 
 The program may be passed on together with these parts if their licences and credits stay with it: [THIRD_PARTY.md](THIRD_PARTY.md).
 

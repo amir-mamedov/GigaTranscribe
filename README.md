@@ -197,7 +197,7 @@ You need a Mac with Apple Silicon and macOS 15 or later. Tested only on a MacBoo
 After the installation open GigaTranscribe from your apps. Or in Terminal:
 
 ```
-t="/Library/Application Support/OfflineTranscriber/transcribe"
+t="/Library/Application Support/GigaTranscribe/transcribe"
 "$t" recording.mkv                 # two speakers
 "$t" recording.mkv --speakers 4    # known number
 "$t" --rename "1=Anna,2=Boris" result.json

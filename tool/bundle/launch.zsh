@@ -12,7 +12,7 @@ ot_check_files "$bundle" || exit 4
 none=/var/empty/none
 tty=0; [[ -t 2 || ${OT_PROGRESS:-} == 1 ]] && tty=1   # the window asks for progress through OT_PROGRESS
 # Metal needs a per-user temporary folder. A subfolder of our own keeps other programs' temporary files out of reach.
-darwin_tmp=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR); darwin_tmp=${${darwin_tmp:A}%/}/OfflineTranscriber
+darwin_tmp=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR); darwin_tmp=${${darwin_tmp:A}%/}/GigaTranscribe
 /bin/mkdir -p "$darwin_tmp"/{TemporaryItems,MPSGraphPackageWriteLocks,com.apple.MetalPerformanceShadersGraph} 2>/dev/null
 results=$HOME/Transcripts; terms=$results/terms.txt
 if [[ ! -e $terms && ! -L $terms ]]; then
@@ -24,7 +24,7 @@ cd /
 boxed() {  # INPUT WORK RENAME KEY args... Replaces its shell, so always call it in a pipe or ( ): the program must be our direct child
   local in=$1 work=$2 ren=$3 key=$4; shift 4
   exec /usr/bin/env -i HOME="$HOME" OT_CWD="$OT_CWD" OT_TERMS="$terms" OT_KEY="$key" OT_TTY="$tty" OT_LANG="$OT_LANG" TERM=dumb PATH=/usr/bin:/bin LANG=en_US.UTF-8 \
-    TMPDIR="$work" DIRHELPER_USER_DIR_SUFFIX=OfflineTranscriber ORT_DISABLE_TELEMETRY=1 HF_HUB_OFFLINE=1 \
+    TMPDIR="$work" DIRHELPER_USER_DIR_SUFFIX=GigaTranscribe ORT_DISABLE_TELEMETRY=1 HF_HUB_OFFLINE=1 \
     /usr/bin/sandbox-exec -D INPUT="$in" -D WORK="$work" -D RENAME="$ren" -D TERMS="$terms" -D BUNDLE="$bundle" -D DARWIN_TMP="$darwin_tmp" \
     -f "$bundle/offline.sb" "$bundle/python/bin/python3.12" -I -B -X utf8 -m ot "$@"
 }
