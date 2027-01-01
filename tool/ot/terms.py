@@ -40,6 +40,9 @@ def heard(words):
     """Undoes earlier replacements, so that a corrected or deleted term also changes finished transcripts."""
     out = []
     for w in words:
+        if w.get("orig_words"):
+            out.extend(w["orig_words"])
+            continue
         parts = w["orig"].split() if "orig" in w else []
         if not parts:
             out.append(w)
@@ -104,6 +107,10 @@ class Terms:
                 hit = self._single(text) if k == 1 else self.forms.get(_n(text))
                 if hit and hit != text:
                     new = dict(words[i], w=part[0][0] + hit + part[-1][2], e=words[i + k - 1]["e"], orig=" ".join(w["w"] for w in words[i:i + k]))
+                    if k > 1:
+                        new["orig_words"] = words[i:i + k]
+                        if any(w.get("overlap") for w in new["orig_words"]):
+                            new["overlap"] = True
                     out.append(new)
                     log.append((text, hit))
                     i += k
