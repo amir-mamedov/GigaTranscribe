@@ -48,6 +48,8 @@ The result is a folder `~/Transcripts/<recording name>/` with TXT, MD, SRT, RTTM
 
 Renaming speakers and applying the dictionary need no new recognition. Files you edited by hand are kept next to the new ones, marked “your edits”. New files are built from the JSON, so your text edits are not carried over into them.
 
+When editing a result in a detected cloud folder, pass `--allow-synced` to confirm that the new files may sync.
+
 If a start says “Stopped: …”, the program files have changed. Do not work around it, install again from the original build.
 
 ## Term dictionary
