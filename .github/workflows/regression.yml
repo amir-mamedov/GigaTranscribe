@@ -1,0 +1,53 @@
+name: Regression tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install media tools and shell
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg zsh
+      - name: Run synthetic tests
+        run: |
+          python -I -B tool/tests/check.py
+          if test -f proto/scripts/test_score_tool.py; then
+            python -I -B proto/scripts/test_score_tool.py
+          fi
+          echo '::notice::Model and installed-bundle tests require a separate macOS test run.'
+  macos:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Compile the window and compare dictionary forms
+        working-directory: tool
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          swiftc -swift-version 5 -parse-as-library -O -o "$RUNNER_TEMP/window" app/*.swift
+          swiftc -swift-version 5 -parse-as-library -O -o "$RUNNER_TEMP/tests" tests/app_test.swift app/{Language,Estimate,About,Core,Spelling,Model,Views}.swift
+          "$RUNNER_TEMP/tests" terms.txt --forms | LC_ALL=C sort > "$RUNNER_TEMP/swift.txt"
+          python -I -B tests/check.py --forms | LC_ALL=C sort > "$RUNNER_TEMP/python.txt"
+          diff -u "$RUNNER_TEMP/python.txt" "$RUNNER_TEMP/swift.txt"
+          if test -f tests/test_install.py; then
+            python -I -B tests/test_install.py
+          fi
+          echo '::notice::Screenshots and spelling tests require an interactive macOS session.'

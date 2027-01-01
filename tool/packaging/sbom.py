@@ -1,8 +1,9 @@
 """Writes SBOM.json (CycloneDX 1.6) and copies licence texts. Everything is read from the files being shipped."""
-import hashlib, json, os, re, shutil, sys
+import hashlib, json, os, plistlib, re, shutil, sys
 from email.parser import HeaderParser
 
 dest, proto, ff = sys.argv[1:4]
+dest = os.path.abspath(dest)
 sp = os.path.join(dest, "python/lib/python3.12/site-packages")
 lic = os.path.join(dest, "licenses")
 
@@ -34,8 +35,9 @@ for d in sorted(os.listdir(sp)):
     with open(os.path.join(sp, d, "METADATA"), encoding="utf-8") as f:
         m = HeaderParser().parse(f)
     n, v = m["Name"], m["Version"]
-    out.append(comp("library", n, v, m["License-Expression"] or m["License"], purl=f"pkg:pypi/{n.lower()}@{v}"))
     pkg = os.path.join(sp, d.split("-")[0])
+    out.append(comp("library", n, v, m["License-Expression"] or m["License"],
+                    files=tree(pkg) + tree(os.path.join(sp, d)), purl=f"pkg:pypi/{n.lower()}@{v}"))
     for root in (os.path.join(sp, d), pkg):
         for a, _, fs in os.walk(root):
             for x in fs:
@@ -55,16 +57,22 @@ for a, _, fs in os.walk(sp):   # the Rust libraries inside speakrs
             with open(os.path.join(lic, "speakrs", "rust-libraries.txt"), "w") as f:
                 f.writelines(f"{n} {v}  {l or 'see source'}  https://crates.io/crates/{n}/{v}\n" for n, v, l in rows)
 src = open(os.path.join(ff, "CONFIGURE.txt")).read().split("\n")
-out.append(comp("application", "cpython", sys.version.split()[0], "PSF-2.0", "python-build-standalone 20260114, installed by uv; pruned",
+with open(os.path.join(dest, "GigaTranscribe.app/Contents/Info.plist"), "rb") as f:
+    version = plistlib.load(f)["CFBundleShortVersionString"]
+with open(os.path.join(dest, "models/gigaam-v4-rnnt/config.json")) as f:
+    asr = json.load(f)
+with open(os.path.join(dest, "models/speakrs/manifest.json")) as f:
+    speakers = json.load(f)
+out.append(comp("application", "cpython", sys.version.split()[0], "PSF-2.0", "Bundled interpreter and shared library",
                 [os.path.join(dest, "python/bin/python3.12"), os.path.join(dest, "python/lib/libpython3.12.dylib")]))
 out.append(comp("application", "ffmpeg", src[0].split()[1], "LGPL-2.1-or-later", "built from the signed release, " + src[1],
                 [os.path.join(dest, "bin/ffmpeg"), os.path.join(dest, "bin/ffprobe")]))
-out.append(comp("application", "GigaTranscribe.app", "1.4", "MITNC-1.1", "window, built from app/*.swift; system frameworks only", tree("GigaTranscribe.app")))
-out.append(comp("machine-learning-model", "GigaAM v4 RNNT", "export of 2026-12-31", "MIT",
+out.append(comp("application", "GigaTranscribe.app", version, "MITNC-1.1", "window, built from app/*.swift; system frameworks only", tree("GigaTranscribe.app")))
+out.append(comp("machine-learning-model", "GigaAM v4 RNNT", asr["version"], "MIT",
                 "ONNX exported from the official checkpoint, debug notes removed; GigaAM source 323ca69, onnx-asr 4c4172a", tree("models/gigaam-v4-rnnt")))
-out.append(comp("machine-learning-model", "avencera/speakrs-models", "67f963b6a1d94fcd4678948237b3cc8bd69bf1d8",
+out.append(comp("machine-learning-model", speakers["repository"], speakers["revision"],
                 "CC-BY-4.0 and MIT, see THIRD_PARTY.md", "Core ML and PLDA files from Hugging Face", tree("models/speakrs")))
 json.dump({"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
-           "metadata": {"component": {"type": "application", "name": "GigaTranscribe", "version": "1.4"}},
+           "metadata": {"component": {"type": "application", "name": "GigaTranscribe", "version": version}},
            "components": out}, open(os.path.join(dest, "SBOM.json"), "w"), ensure_ascii=False, indent=1)
 print("components:", len(out), "; licence files:", sum(len(f) for _, _, f in os.walk(lic)))

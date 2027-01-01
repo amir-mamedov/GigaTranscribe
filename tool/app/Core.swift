@@ -224,6 +224,7 @@ struct Transcript: Decodable, Sendable {
     struct Word: Decodable, Sendable {
         let w: String
         var orig: String? = nil
+        var orig_words: [Word]? = nil
         var s = 0.0, e = 0.0
         var sp: Int? = nil
         init(w: String, orig: String? = nil, s: Double = 0, e: Double = 0, sp: Int? = nil) { (self.w, self.orig, self.s, self.e, self.sp) = (w, orig, s, e, sp) }
@@ -235,12 +236,29 @@ struct Transcript: Decodable, Sendable {
     var speakers: [String: String]? = nil
     var lang: String? = nil   // of the labels in this transcript; none in the first versions, which were Russian only
 
+    private enum LoadError: LocalizedError {
+        case format, interval
+        var errorDescription: String? {
+            switch self {
+            case .format: return L("Это не файл результата расшифровки.", "This is not a transcription result.")
+            case .interval: return L("В расшифровке неверно указано время начала или конца слова.", "A word in the transcript has an invalid start or end time.")
+            }
+        }
+    }
+
     /// The recognizer may have been taken over by a hostile recording, so its output is limited.
     static func load(_ url: URL) throws -> Transcript {
         let v = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard v.isRegularFile == true, (v.fileSize ?? 0) < 50_000_000,
               let t = try? JSONDecoder().decode(Transcript.self, from: Data(contentsOf: url)), t.version == 1 else {
-            throw Problem(L("Это не файл результата расшифровки.", "This is not a transcription result."))
+            throw LoadError.format
+        }
+        // Match the recording length limit before converting seconds to hundredths in pending().
+        func valid(_ word: Word) -> Bool {
+            word.s >= 0 && word.s <= word.e && word.e < 1e6 && (word.orig_words?.allSatisfy(valid) ?? true)
+        }
+        guard t.words.allSatisfy(valid) else {
+            throw LoadError.interval
         }
         return t
     }
@@ -265,13 +283,18 @@ func voices(_ t: Transcript) -> [Voice] {
         count[sp, default: 0] += 1
         last = sp
     }
-    return (t.speakers ?? [:]).compactMap { k, name in Int(k).flatMap { $0 > 0 && String($0) == k ? ($0, name) : nil } }.sorted { $0.0 < $1.0 }.prefix(50).map { id, name in   // 0 is «Неизвестно»
+    let speakers: [(Int, String)] = (t.speakers ?? [:]).compactMap { key, name in
+        guard let id = Int(key), id > 0, String(id) == key else { return nil }
+        return (id, name)
+    }
+    let visible = speakers.sorted { $0.0 < $1.0 }.prefix(50)
+    return visible.map { id, name in
         // the longest of the first turns: greetings say little about who speaks
         let first = Array((turns[id] ?? []).prefix(12).enumerated())
         let best = first.sorted { ($0.element.count, $1.offset) > ($1.element.count, $0.offset) }.prefix(2).sorted { $0.offset < $1.offset }
         return Voice(id: id, name: String(name.prefix(80)), share: Double(count[id] ?? 0) / Double(max(t.words.count, 1)),
                      quotes: best.map { $0.element.prefix(22).map { String($0.prefix(60)) }.joined(separator: " ") + ($0.element.count > 22 ? "…" : "") })
-    }.sorted { $0.id < $1.id }
+    }
 }
 
 /// A name as `--rename` accepts it: one line, no commas.
@@ -321,6 +344,10 @@ func pending(_ words: [Transcript.Word], _ glossary: Glossary) -> Int {
     for w in words {
         guard let o = w.orig else { heard.append(w); continue }
         old.insert(key(w.s, w.w))
+        if let original = w.orig_words, !original.isEmpty {
+            heard.append(contentsOf: original)
+            continue
+        }
         let parts = o.split(whereSeparator: \.isWhitespace).map(String.init), step = (w.e - w.s) / Double(max(parts.count, 1))
         for (i, p) in parts.enumerated() { heard.append(.init(w: p, s: w.s + Double(i) * step, e: w.s + Double(i + 1) * step, sp: w.sp)) }
     }

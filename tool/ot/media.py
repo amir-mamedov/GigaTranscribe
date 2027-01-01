@@ -26,12 +26,17 @@ def to_wav(src, dst):
     if not json.loads(p.stdout or "{}").get("streams"):
         raise MediaError(t("В файле нет звуковой дорожки.", "The file has no sound track."))
     tmp = dst + ".part"
-    p = subprocess.run([FFMPEG, "-nostdin", "-v", "error", "-y", *SAFE, "-i", url, "-map", "0:a:0", "-vn", "-sn", "-dn",
+    p = subprocess.run([FFMPEG, "-nostdin", "-xerror", "-v", "error", "-y", *SAFE, "-i", url, "-map", "0:a:0", "-vn", "-sn", "-dn",
                         "-map_metadata", "-1", "-ac", "1", "-ar", str(SR), "-c:a", "pcm_s16le", "-f", "wav", tmp],
                        capture_output=True, text=True)
-    if "No space left" in p.stderr:
-        raise MediaError(t("Закончилось место на диске.", "The disk is full."))
-    if p.returncode or not os.path.exists(tmp) or os.path.getsize(tmp) < SR:
+    if p.returncode or p.stderr.strip():
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        if "No space left" in p.stderr:
+            raise MediaError(t("Закончилось место на диске.", "The disk is full."))
+        raise MediaError(t("Ошибка декодирования. Проверьте целостность записи.",
+                           "Decoding failed. Check the recording for damage."))
+    if not os.path.exists(tmp) or os.path.getsize(tmp) < SR:
         raise MediaError(t("ffmpeg не смог извлечь звук, или запись короче половины секунды.", "ffmpeg could not extract the sound, or the recording is shorter than half a second."))
     os.replace(tmp, dst)
 

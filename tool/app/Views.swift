@@ -246,10 +246,10 @@ struct RunView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 10)], spacing: 10) {
                     if let t = m.textFile(json) { action(L("Открыть текст", "Open Text"), "doc.text") { NSWorkspace.shared.open(t) } }
                     action(L("Показать в Finder", "Show in Finder"), "folder") { m.reveal(json) }
-                    action(L("Имена спикеров…", "Speaker Names…"), "person.2") { m.nameSpeakers(json) }.disabled(m.busy)
+                    action(L("Имена спикеров…", "Speaker Names…"), "person.2") { m.nameSpeakers(json) }.disabled(m.busy || m.loadingSpeakers)
                     action(n > 0 ? L("Незнакомые слова: \(n)", "Unknown Words: \(n)") : L("Незнакомые слова", "Unknown Words"), "lightbulb") { m.result = json; m.tab = .hints }
                 }
-                if m.renaming { ProgressView().controlSize(.small) }
+                if m.renaming || m.loadingSpeakers { ProgressView().controlSize(.small) }
                 else if let n = m.nameNote, n.json == json { Text(n.text).foregroundStyle(.primary.opacity(0.72)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).card()
@@ -352,11 +352,15 @@ struct HintsView: View {
                     ForEach(m.results, id: \.self) { Text($0.deletingLastPathComponent().lastPathComponent).tag(URL?.some($0)) }
                 }
                 .fixedSize().disabled(m.busy)
-                Button(L("Имена спикеров…", "Speaker Names…")) { if let r = m.result { m.nameSpeakers(r) } }.disabled(m.result == nil || m.busy)
+                Button(L("Имена спикеров…", "Speaker Names…")) { if let r = m.result { m.nameSpeakers(r) } }.disabled(m.result == nil || m.busy || m.loadingSpeakers)
                 Spacer()
-                Toggle(L("Показывать редкие", "Show rare ones"), isOn: $rare.on).help(L("Слова, которые встретились один раз", "Words that occurred once"))
+                if m.hintsProblem == nil {
+                    Toggle(L("Показывать редкие", "Show rare ones"), isOn: $rare.on).help(L("Слова, которые встретились один раз", "Words that occurred once"))
+                }
             }
-            Text(L("Этих слов нет в русском словаре. Если это термин, добавьте его, и дальше он будет написан правильно.", "These words are not in the Russian dictionary. If one is a term, add it, and it will be spelled correctly from now on.")).foregroundStyle(.primary.opacity(0.72))
+            if m.hintsProblem == nil {
+                Text(L("Этих слов нет в русском словаре. Если это термин, добавьте его, и дальше он будет написан правильно.", "These words are not in the Russian dictionary. If one is a term, add it, and it will be spelled correctly from now on.")).foregroundStyle(.primary.opacity(0.72))
+            }
             if let p = m.hintsProblem {
                 Spacer(); Text(p).frame(maxWidth: .infinity); Spacer()
             } else if m.searching && m.hints.isEmpty {
@@ -386,7 +390,9 @@ struct HintsView: View {
                 }
                 .sheetOfText()
             }
-            if m.fixing || m.renaming {
+            if m.loadingSpeakers {
+                ProgressView(L("Загружаю реплики…", "Loading speaker excerpts…")).controlSize(.small)
+            } else if m.fixing || m.renaming {
                 HStack { ProgressView().controlSize(.small); Text(m.renaming ? L("Подписываю имена…", "Applying the names…") : L("Исправляю расшифровку…", "Correcting the transcript…")) }
             } else {
                 HStack {

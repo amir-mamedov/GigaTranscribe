@@ -53,6 +53,10 @@
 ; --rename may touch only files of the same result: RENAME is the .json path without its extension
 (allow file-read* file-write*
   (require-all (prefix (param "RENAME")) (regex #"\.(txt|md|srt|rttm|json)(\.part)?$")))
+(allow file-read* file-write*
+  (literal (string-append (param "RENAME") ".json.lock"))
+  (literal (string-append (param "RENAME") ".json.pending"))
+  (literal (string-append (param "RENAME") ".json.pending.part")))
 ; Metal insists on these three temporary folders (DARWIN_TMP is our own subfolder)
 (allow file-read* file-write*
   (subpath (string-append (param "DARWIN_TMP") "/com.apple.MetalPerformanceShadersGraph"))
