@@ -39,6 +39,8 @@ jobs:
           python-version: '3.12'
       - name: Compile the window and compare dictionary forms
         working-directory: tool
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: |
           swiftc -swift-version 5 -parse-as-library -O -o "$RUNNER_TEMP/window" app/*.swift
           swiftc -swift-version 5 -parse-as-library -O -o "$RUNNER_TEMP/tests" tests/app_test.swift app/{Language,Estimate,About,Core,Spelling,Model,Views}.swift
