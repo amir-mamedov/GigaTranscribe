@@ -38,7 +38,14 @@ def fit_threshold(run, want):
     return best
 
 
+def single_voice(duration):
+    segments = [[0.0, duration, "A"]]
+    return {"found": 1, "keep": None, "runs": 0, "segments": segments, "exclusive": segments}
+
+
 def diarize(samples, model_dir, want, progress):
+    if want == 1:
+        return single_voice(len(samples) / 16000)
     import speakrs
     man = speakrs.ModelManifest.from_json(open(os.path.join(model_dir, "manifest.json")).read())
     pipe = speakrs.Pipeline.from_prepared(
@@ -54,9 +61,6 @@ def diarize(samples, model_dir, want, progress):
         r = pipe.diarize_samples(samples, pipeline_config=cfg)
         return len({s.speaker for s in r.segments}), (keep, r)
 
-    if want == 1:
-        dur = len(samples) / 16000
-        return {"found": 1, "keep": None, "runs": 0, "segments": [[0.0, dur, "A"]], "exclusive": [[0.0, dur, "A"]]}
     n, (keep, r) = fit_threshold(run, want)
     pack = lambda ss: [[round(s.start, 3), round(s.end, 3), s.speaker] for s in ss]
     return {"found": n, "keep": keep, "runs": runs, "segments": pack(r.segments), "exclusive": pack(r.exclusive_segments)}

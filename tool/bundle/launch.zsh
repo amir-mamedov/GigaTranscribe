@@ -71,14 +71,22 @@ base=${out%/}/.transcribe-work work=${out%/}/.transcribe-work/$key
 zmodload zsh/system
 : >> "$base/$key.lock"
 zsystem flock -t 0 "$base/$key.lock" 2>/dev/null || { warn "Эта запись уже обрабатывается в другом окне." "This recording is already being processed in another window."; exit 1 }
-for d in "$base"/([0-9a-f](#c16)|done-[0-9a-f](#c16))(N/m+6); do /bin/rm -rf "${d:?}"; done     # unfinished runs older than a week
-for d in "$base"/[0-9a-f](#c16).lock(N.m+6); do /bin/rm -f "${d:?}"; done
-tidy() { /bin/rm -f "$base/$key.lock"; /bin/rmdir "$base" 2>/dev/null; }
+# Lock files stay in place so simultaneous launches always lock the same inode.
+for d in "$base"/([0-9a-f](#c16)|done-[0-9a-f](#c16))(N/m+6); do
+  stale=${d:t}; stale=${stale#done-}
+  [[ $stale != $key ]] || continue
+  (
+    : >> "$base/$stale.lock"
+    zsystem flock -t 0 "$base/$stale.lock" 2>/dev/null || exit 0
+    # Recheck the age after locking in case a new run replaced the folder.
+    for expired in "$d"(N/m+6); do /bin/rm -rf "${expired:?}"; done
+  )
+done
 
 [[ -L $work ]] && /bin/rm -f "$work"
 /bin/mkdir -p "$work" || exit 1  # the program sees only the folder of this recording
 boxed "$input" "$work" $none "$key" "$@" </dev/null 2>&1 | plain >&2; code=$pipestatus[1]
-(( code == 0 )) || { /bin/rmdir "$work" 2>/dev/null; tidy; exit $code }
+(( code == 0 )) || { /bin/rmdir "$work" 2>/dev/null; exit $code }
 
 # Take the folder out of the program's reach first, check it for planted links afterwards.
 hold=$base/done-$key result=$base/done-$key/result
@@ -86,7 +94,7 @@ hold=$base/done-$key result=$base/done-$key/result
 /bin/mv "$work" "$hold"
 if [[ -L $hold || ! -d $hold || -L $result || ! -d $result || -L $result/$stem.json || ! -f $result/$stem.json ]]; then
   if [[ -L $hold ]]; then /bin/rm -f "$hold"; else /bin/rm -rf "${hold:?}"; fi
-  tidy; warn "Остановлено: результат не найден или подменён." "Stopped: the result is missing or was replaced."; exit 1
+  warn "Остановлено: результат не найден или подменён." "Stopped: the result is missing or was replaced."; exit 1
 fi
 dest=${out%/}/$stem n=2
 until /bin/mkdir "$dest" 2>/dev/null; do
@@ -98,6 +106,6 @@ for f in "$result"/*(DN); do
   [[ -f $f && ! -L $f && ${f:e} == (json|txt|md|srt|rttm) ]] || continue
   /bin/cp -nX "$f" "$dest/" || { warn "Не удалось перенести результат из $result" "Could not move the result from $result"; exit 1 }
 done
-/bin/rm -rf "${hold:?}"; tidy
+/bin/rm -rf "${hold:?}"
 print -r -- "$dest" | plain
 exit 0
