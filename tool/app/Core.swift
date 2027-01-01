@@ -265,13 +265,18 @@ func voices(_ t: Transcript) -> [Voice] {
         count[sp, default: 0] += 1
         last = sp
     }
-    return (t.speakers ?? [:]).compactMap { k, name in Int(k).flatMap { $0 > 0 && String($0) == k ? ($0, name) : nil } }.sorted { $0.0 < $1.0 }.prefix(50).map { id, name in   // 0 is «Неизвестно»
+    let speakers: [(Int, String)] = (t.speakers ?? [:]).compactMap { key, name in
+        guard let id = Int(key), id > 0, String(id) == key else { return nil }
+        return (id, name)
+    }
+    let visible = speakers.sorted { $0.0 < $1.0 }.prefix(50)
+    return visible.map { id, name in
         // the longest of the first turns: greetings say little about who speaks
         let first = Array((turns[id] ?? []).prefix(12).enumerated())
         let best = first.sorted { ($0.element.count, $1.offset) > ($1.element.count, $0.offset) }.prefix(2).sorted { $0.offset < $1.offset }
         return Voice(id: id, name: String(name.prefix(80)), share: Double(count[id] ?? 0) / Double(max(t.words.count, 1)),
                      quotes: best.map { $0.element.prefix(22).map { String($0.prefix(60)) }.joined(separator: " ") + ($0.element.count > 22 ? "…" : "") })
-    }.sorted { $0.id < $1.id }
+    }
 }
 
 /// A name as `--rename` accepts it: one line, no commas.
