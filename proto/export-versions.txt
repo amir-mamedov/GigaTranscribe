@@ -18,7 +18,7 @@ onnxruntime==1.32.0
 onnxscript==0.7.2
 packaging==26.4
 protobuf==7.37.1
-pycparser==3.12
+pycparser==3.13
 pyyaml==6.0.5
 sentencepiece==0.2.3
 setuptools==84.2.1
