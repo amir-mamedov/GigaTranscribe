@@ -1,0 +1,32 @@
+name: Swift analysis
+on:
+  push:
+    branches: [checks/swift-analysis]
+    paths: [.github/workflows/swift-analysis.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  swift:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 7eb45409b883edac8d8c624c6edbab2cdced79b5
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: swift
+          build-mode: manual
+      - name: Compile the application
+        run: swiftc -swift-version 5 -parse-as-library -O -o "$RUNNER_TEMP/window" tool/app/*.swift
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          upload: never
+          output: ${{ runner.temp }}/analysis
+      - name: Check that the analysis produced a report
+        run: test -s "$RUNNER_TEMP/analysis/swift.sarif"
