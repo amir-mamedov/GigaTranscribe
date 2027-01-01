@@ -1,5 +1,6 @@
 """score_spk.py : word-level speaker errors against the corrected draft + paired bootstrap for ASR variants. Numbers only."""
-import json, os, random, itertools, sys
+import json, os, itertools, sys
+from paired import paired_interval
 sys.path.insert(0, "scripts")
 from collections import Counter
 from score import parse, norm, align, hyp, REF
@@ -27,8 +28,8 @@ def per(name):
         if i is not None: last = i; e[i] += j is None or R[i] != h[j][0]
         else: e[last] += 1
     return e
-base = per("e2e-rnnt.fp32"); random.seed(1)
+base = per("e2e-rnnt.fp32")
 for name in ("e2e-rnnt.int8", "rnnt.fp32"):
-    o = per(name); bl = [sum(o[k:k + 20]) - sum(base[k:k + 20]) for k in range(0, len(R), 20)]
-    d = sorted(100 * sum(random.choices(bl, k=len(bl))) / len(R) for _ in range(5000))
-    print(f"{name} minus e2e fp32: {100 * sum(bl) / len(R):+.1f} pp WER, 95% [{d[125]:+.1f}, {d[4875]:+.1f}]")
+    o = per(name)
+    blocks = [(sum(o[k:k + 20]) - sum(base[k:k + 20]), len(R[k:k + 20])) for k in range(0, len(R), 20)]
+    print(name, "minus e2e fp32, exploratory within-clip 20-word blocks", paired_interval(blocks))
