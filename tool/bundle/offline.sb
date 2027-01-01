@@ -1,0 +1,66 @@
+(version 1)
+; Based on "allow default": a full "deny default" is not practical with Core ML. Everything that can leave the process is closed below.
+(allow default)
+
+; --- network, other programs, system changes
+(deny network*)
+(deny system-socket)
+(deny file-mount file-unmount)                        ; an NFS mount makes the kernel connect, past "deny network*"
+(deny file-ioctl (ioctl-command #x80017472))          ; TIOCSTI: typing into the user's terminal
+(deny appleevent-send)
+(deny lsopen)
+(deny job-creation)
+(deny ipc-posix-shm* ipc-sysv*)                        ; memory shared by other programs
+(allow ipc-posix-shm-read* (ipc-posix-name "apple.shm.notification_center"))
+(deny mach-register)
+(deny device-microphone)
+(deny device-camera)
+(deny user-preference-write)
+(deny signal)
+(allow signal (target same-sandbox))
+(deny process-exec*)
+(allow process-exec*
+  (literal (string-append (param "BUNDLE") "/python/bin/python3.12"))
+  (literal (string-append (param "BUNDLE") "/bin/ffmpeg"))
+  (literal (string-append (param "BUNDLE") "/bin/ffprobe")))
+
+; --- system services: only what Core ML, Metal and user lookup need
+(deny mach-lookup)
+(allow mach-lookup
+  (global-name "com.apple.appleneuralengine")
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.system.opendirectoryd.membership")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.logd")
+  (xpc-service-name "com.apple.MTLCompilerService"))
+(deny iokit-set-properties)
+(deny iokit-open*)
+(allow iokit-open* (iokit-user-client-class "IOSurfaceRootUserClient" "AGXDeviceUserClient"))
+
+; --- files: names and sizes are visible, contents of personal and temporary folders are not
+(deny file-read*
+  (subpath "/Users") (subpath "/Volumes") (subpath "/Network") (subpath "/System/Volumes/Data/Users")
+  (subpath "/private/tmp") (subpath "/private/var/tmp") (subpath "/private/var/folders"))
+(allow file-read-metadata)
+; other terminal windows and kernel devices
+(deny file-read-data file-write* (subpath "/dev"))
+(allow file-read-data (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom"))
+(allow file-read* (subpath (param "BUNDLE")) (literal (param "INPUT")) (literal (param "TERMS")))
+
+(deny file-write*)
+(allow file-write* (literal "/dev/null"))
+(allow file-read* file-write* (subpath (param "WORK")))
+; --rename may touch only files of the same result: RENAME is the .json path without its extension
+(allow file-read* file-write*
+  (require-all (prefix (param "RENAME")) (regex #"\.(txt|md|srt|rttm|json)(\.part)?$")))
+; Metal insists on these three temporary folders (DARWIN_TMP is our own subfolder)
+(allow file-read* file-write*
+  (subpath (string-append (param "DARWIN_TMP") "/com.apple.MetalPerformanceShadersGraph"))
+  (subpath (string-append (param "DARWIN_TMP") "/MPSGraphPackageWriteLocks"))
+  (subpath (string-append (param "DARWIN_TMP") "/TemporaryItems")))
+(deny file-write*
+  (literal (string-append (param "DARWIN_TMP") "/com.apple.MetalPerformanceShadersGraph"))
+  (literal (string-append (param "DARWIN_TMP") "/MPSGraphPackageWriteLocks"))
+  (literal (string-append (param "DARWIN_TMP") "/TemporaryItems")))
+; nothing here needs these, and they could make leftovers undeletable
+(deny file-write-flags file-write-acl file-write-mode)

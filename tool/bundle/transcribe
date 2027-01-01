@@ -1,0 +1,4 @@
+#!/bin/zsh -f
+# Entry point of the installed tool. Drops the caller's environment, then hands over to launch.zsh.
+exec /usr/bin/env -i HOME="$HOME" OT_CWD="$PWD" OT_PROGRESS="${OT_PROGRESS:-}" OT_LANG="${OT_LANG:-}" TERM="${TERM:-dumb}" PATH=/usr/bin:/bin LANG=en_US.UTF-8 \
+  /bin/zsh -f "${0:A:h}/launch.zsh" "$@"

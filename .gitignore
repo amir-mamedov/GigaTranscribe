@@ -1,0 +1,23 @@
+# Личное: записи, расшифровки, эталон. Никогда не коммитить.
+/proto/audio/
+/proto/draft/
+/proto/out/
+/tool/example/
+*.wav
+*.m4a
+*.mkv
+*.mp4
+*.mp3
+*.srt
+*.rttm
+
+# Тяжёлое и собираемое: модели, окружения, чужие исходники, готовый установщик
+/proto/models/
+/proto/vendor/
+/proto/venv*/
+/install/
+/release/
+*.onnx
+__pycache__/
+*.pyc
+.DS_Store
