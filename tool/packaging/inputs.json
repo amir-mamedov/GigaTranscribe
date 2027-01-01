@@ -1,0 +1,15 @@
+{
+  "packages": {
+    "numpy": "76f81f4f40cd797b10b29163cd3bc63dec9618657909a448f5faf6aaeb4a26a3",
+    "onnx-asr": "fa35f6081333447bbc909abbcd9f8c46171363681e7ebdc6df842466b2f22baf",
+    "onnxruntime": "715d698241b83001a165646eaabb833147678df508020c090cd407be45830853",
+    "speakrs": "747c5d83e50428797af31ac5f4792ab82a8bb6eb7803fa18b5600e273cf77b35"
+  },
+  "gigaam": {
+    "config.json": "bbb3d6779b6e682057558a8911526122fd6e76a56b028e383531f1f5e998cd3e",
+    "v4_rnnt_e2e_decoder.int8.onnx": "d26dc9b8b8391a2725db7d8a4588c6e6ac4449863a5b7c008cb6998d475a3111",
+    "v4_rnnt_e2e_joint.int8.onnx": "6ce7cd9b4241be86ee785cd3402dbe74f6e096c0ed5e31f8938279fd6b73edc0",
+    "v4_rnnt_e2e_vocab.txt": "4af4f59269ff664ea6a55838b12fa0cb5e07bd5e019202b4d38b3fbc9275e923",
+    "v4_rnnt_encoder.int8.onnx": "e49997895e85486f1538d9c1ae76529b4edc31eec2b6f01b775c9aa2bffdc18e"
+  }
+}
