@@ -201,7 +201,7 @@ def transcribe(o, kinds):
     doc = {"version": VERSION, "lang": t("ru", "en"), "source": {"name": os.path.basename(src), "duration": round(dur, 2)},
            "settings": {"speakers": o.speakers, "precision": "int8", "speaker_threshold": diar["keep"]},
            "speakers": dict(sorted(names.items())), "warnings": warnings,
-           "segments": [[a, b, order.setdefault(k, len(order) + 1)] for a, b, k in diar["segments"]], "words": words}
+           "segments": [[a, b, order[k]] for a, b, k in diar["segments"]], "words": words}
     result = os.path.join(work, "result")  # the launcher moves it next to the recordings
     shutil.rmtree(result, ignore_errors=True)
     os.mkdir(result, 0o700)

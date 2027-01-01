@@ -59,8 +59,10 @@ def srt(doc):
 
 
 def rttm(doc):
-    lab = lambda sp: name(doc, sp).replace(" ", "_")
-    return "".join(f"SPEAKER audio 1 {a:.3f} {b - a:.3f} <NA> <NA> {lab(sp)} <NA> <NA>\n" for a, b, sp in doc["segments"])
+    labels = {sp: "_".join(name(doc, sp).split()) for _, _, sp in doc["segments"]}
+    if len(set(labels.values())) != len(labels):
+        labels = {sp: f"spk{sp}_{label}" for sp, label in labels.items()}
+    return "".join(f"SPEAKER audio 1 {a:.3f} {b - a:.3f} <NA> <NA> {labels[sp]} <NA> <NA>\n" for a, b, sp in doc["segments"])
 
 
 ALL = {"txt": txt, "md": md, "srt": srt, "rttm": rttm}

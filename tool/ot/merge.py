@@ -22,6 +22,8 @@ def assign(words, exclusive, segments):
         out.append(dict(w, sp=sp, **({"overlap": True} if len(active) > 1 else {})))
     for a, b, k in ex:
         order.setdefault(k, len(order) + 1)
+    for _, _, k in seg:  # a voice may occur only during overlapping speech
+        order.setdefault(k, len(order) + 1)
     return out, order
 
 

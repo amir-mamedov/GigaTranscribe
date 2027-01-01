@@ -128,6 +128,13 @@ class Output(unittest.TestCase):
     def test_no_segments(self):
         self.assertEqual(assign(W("a b"), [], [])[0][0]["sp"], 0)
 
+    def test_rttm_keeps_distinct_voices(self):
+        d = doc()
+        d["speakers"] = {"1": "Ann Lee", "2": "Ann_Lee"}
+        self.assertEqual(len({line.split()[7] for line in formats.rttm(d).splitlines()}), 2)
+        _, order = assign([], [(0, 1, "A")], [(0, 1, "A"), (0, 1, "B")])
+        self.assertEqual(order, {"A": 1, "B": 2})
+
     def test_overlap(self):
         d = doc("раз два", ((0, 5, "A"),), ((0, 5, "A"), (0, 5, "B")))
         for k in ("txt", "md", "srt"):
