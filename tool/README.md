@@ -26,7 +26,7 @@ Open GigaTranscribe from your apps. The window has these sections:
 - **Transcripts:** everything that is finished, the newest first. Open the text or its folder from here. The last ones are also in the File menu.
 - **Hints:** unknown words from a finished transcript. One button adds a term to the dictionary.
 - **Dictionary:** all terms. Add, edit and delete them here.
-- **About:** a short description, with buttons for the full one, the security notes and the licences.
+- **About:** what the program is for, how it differs from others, with buttons for these instructions, the comparison on GitHub (opens in the browser), the security notes and the licences.
 
 When you choose a recording, the window shows its length and about how long the transcription will take. The estimate is deliberately cautious: usually it finishes earlier. At first it is meant for a MacBook Air M1; after each complete run in the window, on recordings of two minutes or longer, it adapts to your Mac. If the file does not state its length, there is no estimate.
 
