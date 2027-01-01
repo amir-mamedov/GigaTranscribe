@@ -194,7 +194,7 @@ Whisper оказался самым сильным соперником, и **в
 
 Нужен Mac на Apple Silicon с macOS 15 или новее. Проверено только на MacBook Air M1 с macOS 27.
 
-После установки: двойной щелчок по GigaTranscribe в папке `~/Transcripts`. Или в терминале:
+После установки откройте GigaTranscribe из списка программ. Или в терминале:
 
 ```
 t="/Library/Application Support/OfflineTranscriber/transcribe"

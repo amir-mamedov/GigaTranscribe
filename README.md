@@ -194,7 +194,7 @@ recording → ffmpeg → speakers (speakrs, Core ML) → recognition (GigaAM v4,
 
 You need a Mac with Apple Silicon and macOS 15 or later. Tested only on a MacBook Air M1 with macOS 27.
 
-After the installation double-click GigaTranscribe in `~/Transcripts`. Or in Terminal:
+After the installation open GigaTranscribe from your apps. Or in Terminal:
 
 ```
 t="/Library/Application Support/OfflineTranscriber/transcribe"

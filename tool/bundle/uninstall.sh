@@ -7,6 +7,16 @@ tell "Будет удалена папка $dest. Ваши записи, рас�
 print -n "$(tell "Удалить? (да/нет)" "Delete it? (yes/no)") "; read -r a; [[ ${(L)a} == (да|yes) ]] || exit 0
 /usr/bin/sudo /bin/rm -rf "/Library/Application Support/OfflineTranscriber" || { tell "Не удалено." "Not deleted."; exit 1 }
 tell "Удалено." "Deleted."
+# Moved out of reach first and looked at afterwards; what is not ours goes back.
+[[ -e /Applications/GigaTranscribe.app || -L /Applications/GigaTranscribe.app ]] && { /usr/bin/sudo /bin/zsh -f -c '
+apps=/Applications/GigaTranscribe.app
+tmp=$(/usr/bin/mktemp -d "/Library/Application Support/.OfflineTranscriber.XXXXXX") || exit 1
+trap "/bin/rm -rf \"${tmp:?}\"" EXIT
+move() { /usr/bin/perl -e "rename(\$ARGV[0], \$ARGV[1]) or exit 1" "$1" "$2" }
+move "$apps" "$tmp/app" || exit 1
+p=$tmp/app/Contents/Info.plist
+[[ ! -L $tmp/app && ! -L $tmp/app/Contents && -f $p && ! -L $p && $(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$p" 2>/dev/null) == local.offline-transcriber ]] || { move "$tmp/app" "$apps" || { trap - EXIT; print -r -- "$tmp/app" }; exit 3 }
+'; code=$?; (( code == 0 || code == 3 )) || tell "GigaTranscribe осталась в папке «Программы»: удалите её сами." "GigaTranscribe is still in the Applications folder: please delete it yourself." }
 link=$HOME/Transcripts/GigaTranscribe.app
 [[ -L $link && $(/usr/bin/readlink "$link") == "$dest/Transcribe.app" ]] && /bin/rm "$link"
 exit 0

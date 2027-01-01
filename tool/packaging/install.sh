@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # Installs OfflineTranscriber for this Mac. Run as yourself, the script asks for the administrator password once.
-# Changes: creates /Library/Application Support/OfflineTranscriber (owned by root) and a shortcut in ~/Transcripts. Nothing else.
+# Changes: creates /Library/Application Support/OfflineTranscriber (owned by root) and its window in /Applications. Nothing else.
 emulate -R zsh; setopt no_unset
 EXPECTED=@MANIFEST_SHA256@
 src=${0:A:h}/OfflineTranscriber
@@ -42,10 +42,31 @@ trap "" INT TERM HUP   # the swap itself must not be interrupted
 if [[ -e "$parent/$name" || -L "$parent/$name" ]]; then /bin/mv "$parent/$name" "$tmp/old" || exit 1; fi
 /bin/mv "$tmp/new" "$parent/$name" || { [[ -e "$tmp/old" ]] && /bin/mv "$tmp/old" "$parent/$name"; exit 1 }
 /bin/chmod 755 "$parent/$name"
-' install "$src" "$EXPECTED" "$OT_LANG" || { tell "Установка не выполнена." "Installation failed."; exit 1 }
+# The window in the list of programs: a copy of the checked one. rename(2) never follows or enters what somebody else put there.
+apps=/Applications/GigaTranscribe.app
+move() { /usr/bin/perl -e "rename(\$ARGV[0], \$ARGV[1]) or exit 1" "$1" "$2" }
+/usr/bin/ditto "$parent/$name/Transcribe.app" "$tmp/window" || exit 3
+trap "exit 130" INT TERM HUP
+ours() { [[ -d $1 && ! -L $1 && -d $1/Contents && ! -L $1/Contents && -f $1/Contents/Info.plist && ! -L $1/Contents/Info.plist ]] &&
+  [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$1/Contents/Info.plist" 2>/dev/null) == local.offline-transcriber ]] }
+# Look at what is there only after it is out of reach of other programs; put back what is not ours.
+old=$tmp/oldwindow
+if [[ -e $apps || -L $apps ]]; then
+  move "$apps" "$old" || exit 3
+  ours "$old" || { move "$old" "$apps" || { trap - EXIT; print -r -- "$old" }; exit 3 }
+fi
+move "$tmp/window" "$apps" || { [[ -e $old ]] && move "$old" "$apps"; exit 3 }
+' install "$src" "$EXPECTED" "$OT_LANG"; code=$?
+(( code == 0 || code == 3 )) || { tell "Установка не выполнена." "Installation failed."; exit 1 }   # 3: everything but the window in Applications
 app="/Library/Application Support/OfflineTranscriber"
 /bin/mkdir -p "$HOME/Transcripts"
 link=$HOME/Transcripts/GigaTranscribe.app
-[[ -e $link || -L $link ]] || /bin/ln -s "$app/Transcribe.app" "$link"
+start="$app/Transcribe.app"
+(( code == 0 )) && start=/Applications/GigaTranscribe.app
+if [[ -L $link && $(/usr/bin/readlink "$link") == ("$app/Transcribe.app"|/Applications/GigaTranscribe.app) ]]; then /bin/rm "$link"; fi   # earlier versions put a shortcut here
+if (( code == 3 )) && [[ ! -e $link && ! -L $link ]]; then /bin/ln -s "$start" "$link"; fi
 "$app/transcribe" --doctor || { tell "Проверка после установки не прошла." "The check after the installation failed."; exit 1 }
-tell "Готово. Запуск: двойной щелчок по GigaTranscribe в папке Transcripts." "Done. To start it, double-click GigaTranscribe in the Transcripts folder."
+if (( code == 0 )); then tell "Готово. GigaTranscribe теперь в списке программ и в папке «Программы»." "Done. GigaTranscribe is now among your apps, in the Applications folder."
+elif [[ -f /Applications/GigaTranscribe.app/Contents/Info.plist && $(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" /Applications/GigaTranscribe.app/Contents/Info.plist 2>/dev/null) == local.offline-transcriber ]]; then
+  tell "Готово, но в папке «Программы» осталось старое окно: macOS не разрешила его заменить. Разрешите Терминалу менять программы (Системные настройки, «Конфиденциальность и безопасность», «Управление приложениями») и запустите установку ещё раз. Пока открывайте GigaTranscribe из папки Transcripts." "Done, but the old window is still in Applications: macOS did not allow replacing it. Allow Terminal to change apps (System Settings, Privacy & Security, App Management) and run the installation again. Until then open GigaTranscribe from the Transcripts folder."
+else tell "Готово, но в папку «Программы» добавить не удалось: macOS не разрешила или там уже есть другая GigaTranscribe. Запуск: GigaTranscribe в папке Transcripts." "Done, but it could not be added to Applications: macOS did not allow it, or another GigaTranscribe is already there. To start it, use GigaTranscribe in the Transcripts folder."; fi

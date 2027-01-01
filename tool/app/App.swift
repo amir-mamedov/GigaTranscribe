@@ -24,8 +24,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     init() {
         // macOS keeps pictures of windows for restoring them: ours show words from recordings.
         UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false, "ApplePersistenceIgnoreState": true])
-        let here = Bundle.main.bundleURL.resolvingSymlinksInPath().deletingLastPathComponent()
-        _model = StateObject(wrappedValue: Model(bundle: here, home: FileManager.default.homeDirectoryForCurrentUser))
+        _model = StateObject(wrappedValue: Model(bundle: programFolder(of: Bundle.main.bundleURL), home: FileManager.default.homeDirectoryForCurrentUser))
     }
 
     /// A minimized window comes back: otherwise the command would seem to do nothing.

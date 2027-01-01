@@ -14,13 +14,13 @@ The package is not signed with an Apple developer certificate and not checked by
 The script asks for the administrator password once and does two things:
 
 - copies the program and the models (0.7 GB) to `/Library/Application Support/OfflineTranscriber`; the system owns them, and only an administrator can change the files;
-- puts a GigaTranscribe shortcut in `~/Transcripts`.
+- puts the GigaTranscribe window (about 2 MB) in Applications, so that it appears among your apps.
 
 To update, run `install.sh` of the new build. Your dictionary and transcripts stay as they are. To remove the program: `"/Library/Application Support/OfflineTranscriber/uninstall.sh"`.
 
 ## Use
 
-Double-click GigaTranscribe in `~/Transcripts`. The window has these sections:
+Open GigaTranscribe from your apps. The window has these sections:
 
 - **Transcribe:** drop a recording, say how many people speak, and press Transcribe. You can enter names right away. The program tells voices apart but does not know whose they are, so afterwards it shows a few phrases of each voice and you confirm who is who.
 - **Transcripts:** everything that is finished, the newest first. Open the text or its folder from here. The last ones are also in the File menu.
