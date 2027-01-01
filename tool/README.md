@@ -69,9 +69,12 @@ Only the listed variants are changed. The JSON keeps the text before the replace
 
 ## Limits
 
+- If FFmpeg reports a decoding error, transcription stops even if some audio was recovered. Check the original recording before retrying. Damage that the decoder does not report can go unnoticed.
+- Result names omit leading dots so the window can list them. If a folder already exists, the launcher adds a number.
+- Subtitle cues last at least 50 ms. When starts coincide or are too close, the next cue starts at the end of the previous one.
 - If the model misheard a term as another word, the dictionary does not help. Hints do not notice a term that turned into an ordinary Russian word either.
 - If you give fewer people than really spoke, the words of the others are assigned to the wrong person. If fewer voices are found than you gave, the program warns you.
 - Short replies and interruptions may go to the wrong speaker. Places where people speak at the same time are marked.
-- An interrupted recording leaves its sound and the finished stages in the hidden folder `.transcribe-work` next to the results. The next run after 7 days deletes them.
+- An interrupted recording leaves its sound and the finished stages in the hidden folder `.transcribe-work` next to the results. After seven days, a later run removes inactive folders. Active jobs and their lock files are preserved. Empty lock files can remain after cleanup.
 - The first 3–4 seconds of every start go into checking the program files.
 - What the program protects from and what it does not: `SECURITY.md`.
