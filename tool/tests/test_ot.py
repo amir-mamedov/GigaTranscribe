@@ -1,8 +1,11 @@
 """Run: TREE/python/bin/python3.12 -I -B tests/test_ot.py   (synthetic data only)"""
-import os, re, sys, tempfile, time, unittest, wave
+import json, os, re, sys, tempfile, time, unittest, wave
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 os.environ["OT_LANG"] = "ru"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from ot import formats, media
+from ot import cli, formats, media
 from ot.diar import fit_threshold
 from ot.merge import assign, turns
 from ot.terms import Terms, heard
@@ -156,6 +159,39 @@ class Output(unittest.TestCase):
     def test_markdown_escaped(self):
         self.assertIn(r"\# \*важно\*", formats.md(doc()))
 
+
+class Revisions(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name).resolve()
+        self.options = SimpleNamespace(doctor=False, rename=None, update_terms=False, length=False,
+                                       file=str(self.folder / "call.json"), out=str(self.folder),
+                                       speakers=2, allow_synced=False, formats=None)
+        self.enterContext(patch.object(cli, "TERMS", str(Path(__file__).resolve().parents[1] / "terms.txt")))
+
+    def test_unchanged_dictionary_still_applies_other_options(self):
+        o = self.options
+        cli.save(doc("привет"), o.out, "call", ["txt", "txt"])
+        o.update_terms, o.formats = True, "md"
+        cli.revise(o, ["md"])
+        self.assertTrue((self.folder / "call.md").is_file())
+        o.rename, o.formats = "1=Анна", None
+        cli.revise(o, [])
+        self.assertEqual(json.loads(Path(o.file).read_text())["speakers"]["1"], "Анна")
+        self.assertIn("Анна", (self.folder / "call.txt").read_text())
+
+    def test_revision_checks_the_result_folder(self):
+        o = self.options
+        cloud = self.folder / "Dropbox"
+        cloud.mkdir()
+        o.file = str(cloud / "call.json")
+        Path(o.file).touch()
+        o.update_terms = True
+        with self.assertRaises(cli.Stop):
+            cli.plan(o)
+        o.allow_synced = True
+        self.assertEqual(cli.plan(o)[0], "rename")
 
 class Length(unittest.TestCase):
     def setUp(self):
