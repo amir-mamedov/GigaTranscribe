@@ -1,8 +1,11 @@
 """Run: TREE/python/bin/python3.12 -I -B tests/test_ot.py   (synthetic data only)"""
-import os, re, sys, tempfile, time, unittest, wave
+import json, os, re, sys, tempfile, time, unittest, wave
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 os.environ["OT_LANG"] = "ru"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from ot import formats, media
+from ot import cli, formats, media
 from ot.diar import fit_threshold
 from ot.merge import assign, turns
 from ot.terms import Terms, heard
@@ -65,6 +68,47 @@ class Dictionary(unittest.TestCase):
         once = T.apply(W("два апиая в шейр поинте и гугл"))[0]
         self.assertEqual(T.apply(once), (once, []))
 
+
+class TermBoundaries(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name).resolve()
+        self.options = SimpleNamespace(doctor=False, rename=None, update_terms=False, length=False,
+                                       file=str(self.folder / "call.json"), out=str(self.folder),
+                                       speakers=2, allow_synced=False, formats=None)
+        self.enterContext(patch.object(cli, "TERMS", str(Path(__file__).resolve().parents[1] / "terms.txt")))
+
+    def test_speakers_assigned_before_replacing_terms(self):
+        o = self.options
+        src = self.folder / "call.wav"
+        o.file = str(src)
+        with wave.open(o.file, "wb") as w:
+            w.setparams((1, 2, 16000, 0, "NONE", "NONE"))
+            w.writeframes(bytes(32000))
+        key = cli.plan(o)[3]
+        work = self.folder / ".transcribe-work" / key
+        work.mkdir(parents=True)
+        (work / "audio.wav").write_bytes(src.read_bytes())
+        segments = [[0, .4, "A"], [.4, 1, "B"]]
+        diar = dict(found=2, keep=.1, exclusive=segments, segments=segments)
+        (work / "diar-2.json").write_text(json.dumps(diar))
+        (work / "asr.json").write_text(json.dumps(W("гит хаб")))
+        with patch.dict(os.environ, OT_KEY=key):
+            cli.transcribe(o, ["txt"])
+        words = json.loads((work / "result/call.json").read_text())["words"]
+        self.assertEqual([(w["w"], w["sp"]) for w in words], [("гит", 1), ("хаб", 2)])
+
+    def test_restore_word_metadata(self):
+        words = [dict(w, sp=1) for w in W("гит хаб")]
+        words[1].update(overlap=True, p=-.4)
+        merged, _ = T.apply(words)
+        self.assertEqual(len(merged), 1)
+        self.assertTrue(merged[0]["overlap"])
+        self.assertEqual(heard(json.loads(json.dumps(merged))), words)
+        legacy = dict(merged[0])
+        del legacy["orig_words"]
+        self.assertEqual([w["w"] for w in heard([legacy])], ["гит", "хаб"])
 
 class File(unittest.TestCase):
     def load(self, text):

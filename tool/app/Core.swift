@@ -224,6 +224,7 @@ struct Transcript: Decodable, Sendable {
     struct Word: Decodable, Sendable {
         let w: String
         var orig: String? = nil
+        var orig_words: [Word]? = nil
         var s = 0.0, e = 0.0
         var sp: Int? = nil
         init(w: String, orig: String? = nil, s: Double = 0, e: Double = 0, sp: Int? = nil) { (self.w, self.orig, self.s, self.e, self.sp) = (w, orig, s, e, sp) }
@@ -321,6 +322,10 @@ func pending(_ words: [Transcript.Word], _ glossary: Glossary) -> Int {
     for w in words {
         guard let o = w.orig else { heard.append(w); continue }
         old.insert(key(w.s, w.w))
+        if let original = w.orig_words, !original.isEmpty {
+            heard.append(contentsOf: original)
+            continue
+        }
         let parts = o.split(whereSeparator: \.isWhitespace).map(String.init), step = (w.e - w.s) / Double(max(parts.count, 1))
         for (i, p) in parts.enumerated() { heard.append(.init(w: p, s: w.s + Double(i) * step, e: w.s + Double(i + 1) * step, sp: w.sp)) }
     }

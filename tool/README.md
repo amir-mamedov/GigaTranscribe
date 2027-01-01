@@ -65,7 +65,7 @@ A term is written in one of two ways:
 
 The dictionary is stored in `~/Transcripts/terms.txt`. You can also edit it in a text editor: `SharePoint = шейр поинт`, and with an asterisk for words that have become Russian: `*Excel = эксель`.
 
-Only the listed variants are changed. The JSON keeps the text before the replacement in the `orig` field.
+Only the listed variants are changed. The JSON keeps the text before the replacement in the `orig` field. New multi-word replacements also keep the original words and timings in `orig_words`.
 
 ## Limits
 

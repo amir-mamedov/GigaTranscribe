@@ -188,8 +188,8 @@ def transcribe(o, kinds):
         child("asr", work, afile)
     t2 = time.time()
     diar, words = (json.load(open(os.path.join(work, f), encoding="utf-8")) for f in (dfile, afile))
-    words, changed = terms.apply(words)
     words, order = assign(words, diar["exclusive"], diar["segments"])
+    words, changed = terms.apply(words)
     warnings = []
     if o.speakers != "auto" and diar["found"] != o.speakers:
         warnings.append(t(f"Задано спикеров: {o.speakers}, а разделить удалось {diar['found']}. Проверьте подписи спикеров.", f"Speakers asked for: {o.speakers}, told apart: {diar['found']}. Check the speaker labels."))
