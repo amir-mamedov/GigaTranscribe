@@ -23,7 +23,7 @@ jobs:
           languages: swift
           build-mode: manual
       - name: Compile the application
-        run: swiftc -swift-version 5 -parse-as-library -O -o "$RUNNER_TEMP/window" tool/app/*.swift
+        run: swiftc -swift-version 5 -parse-as-library -Onone -whole-module-optimization -o "$RUNNER_TEMP/window" tool/app/*.swift
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           upload: never
