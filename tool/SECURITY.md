@@ -22,7 +22,7 @@
 | A hijacked program refuses to stop | Stop kills all its processes. A process that managed to detach itself may stay, but without the network and personal files |
 | A hijacked program gives the window a huge or odd result | The window limits size, number of words and speakers, and the rate of messages, and reads results in the background |
 | Damage to the original recording | The sandbox opens it read-only, and the result always goes to a new folder |
-| Vulnerabilities in ffmpeg | Own build of 9.0.3 from signed sources: only the audio formats needed, no video, no network |
+| Vulnerabilities in ffmpeg | Own build of 9.1 from signed sources: only the audio formats needed, no video, no network |
 
 ## Known limits
 
@@ -62,7 +62,7 @@ Full list with checksums: `SBOM.json`; licence texts: `licenses/`.
 | ONNX Runtime | 1.32.0 | MIT |
 | NumPy | 2.6.0 | BSD-3-Clause and others |
 | Python | 3.12.12 | PSF-2.0 |
-| ffmpeg | 9.0.3 | LGPL-2.1-or-later |
+| ffmpeg | 9.1 | LGPL-2.1-or-later |
 | Window, GigaTranscribe.app | 1.4 | MITNC-1.1, system libraries only |
 
 The program may be passed on together with these parts if their licences and credits stay with it: [THIRD_PARTY.md](THIRD_PARTY.md).

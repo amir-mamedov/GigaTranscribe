@@ -2,8 +2,8 @@
 # Builds a minimal audio-only ffmpeg from the signed release. Usage: build_ffmpeg.sh WORKDIR  (path without spaces)
 # Result: WORKDIR/out/{ffmpeg,ffprobe,LICENSE.ffmpeg.txt,CONFIGURE.txt}
 set -euo pipefail
-VERSION=9.0.3
-SHA256=ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
+VERSION=9.1
+SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 FPR=FCF986EA15E6E293A5644F10B4322F04D67658D8   # published at https://ffmpeg.org/download.html
 w=$1; case $w in *" "*) echo "no spaces in WORKDIR" >&2; exit 1;; esac
 mkdir -p "$w/dl" "$w/out"; cd "$w/dl"
