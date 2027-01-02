@@ -91,6 +91,9 @@ import SwiftUI
             echo "$HOME/Transcripts/new"
             exit 0
         fi
+        if [ -f "$HOME/cloud" ]; then
+            case "$*" in *" --allow-synced") echo confirmed >&2; exit 0 ;; *) exit 5 ;; esac
+        fi
         if [ "$2" = "--rename" ]; then exit 0; fi
         if [ ! -f "$HOME/retry" ]; then echo "Write failed" >&2; exit 1; fi
         /bin/mv "$HOME/retry" "$1" || exit 1
@@ -118,6 +121,21 @@ import SwiftUI
         try Data(updated.utf8).write(to: home.appendingPathComponent("retry"))
         model.fixTranscript()
         check("retry clears stale notices", wait(5) { !model.fixing && !model.searching } && model.correctable == 0 && model.nameNote == nil && model.error == nil && model.fixNote == "Updated")
+        let cloud = home.appendingPathComponent("cloud")
+        try Data().write(to: cloud)
+        var prompts = [String]()
+        model.confirmSync = { prompts.append($0); return prompts.count > 1 }
+        model.fixTranscript()
+        check("cancel synced edit", wait(5) { !model.busy && !model.fixing } && prompts == ["meeting.json"] && model.fixNote == nil && model.error == nil)
+        model.fixTranscript()
+        check("confirm synced correction", wait(5) { !model.fixing } && model.fixNote == "confirmed")
+        model.nameSpeakers(file)
+        if wait(5, until: { model.naming != nil }), let sheet = model.naming {
+            model.naming = nil
+            model.rename(sheet, [1: "Анна"])
+        }
+        check("confirm synced rename separately", wait(5) { !model.renaming } && prompts.count == 3 && model.nameNote?.text.contains("confirmed") == true)
+        try fm.removeItem(at: cloud)
         let other = file.deletingLastPathComponent().appendingPathComponent("other.json")
         try Data(doc.utf8).write(to: other)
         model.reload()

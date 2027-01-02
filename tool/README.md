@@ -48,7 +48,9 @@ The result is a folder `~/Transcripts/<recording name>/` with TXT, MD, SRT, RTTM
 
 Renaming speakers and applying the dictionary need no new recognition. Files you edited by hand are kept next to the new ones, marked “your edits”. New files are built from the JSON, so your text edits are not carried over into them.
 
-When editing a result in a detected cloud folder, pass `--allow-synced` to confirm that the new files may sync.
+When editing a result in a detected cloud folder, pass `--allow-synced` to confirm that the new files may sync. The window asks for confirmation for each edit.
+
+If recovery reports a conflict, back up the entire folder first. Compare the transcript and its exports with the matching .part files. To keep the current JSON, move that transcript’s .json.pending and .part files out of the folder and retry the edit. Reapply any changes that were only in the pending version.
 
 If a start says “Stopped: …”, the program files have changed. Do not work around it, install again from the original build.
 
@@ -71,7 +73,7 @@ Only the listed variants are changed. The JSON keeps the text before the replace
 
 ## Limits
 
-- If FFmpeg reports a decoding error, transcription stops even if some audio was recovered. Check the original recording before retrying. Damage that the decoder does not report can go unnoticed.
+- If FFmpeg recovers usable audio from a damaged recording, transcription continues with a warning. Check the result for missing speech. A failed conversion or insufficient audio still stops transcription. Damage that the decoder does not report can go unnoticed.
 - Result names omit leading dots so the window can list them. If a folder already exists, the launcher adds a number.
 - Subtitle cues last at least 50 ms. When starts coincide or are too close, the next cue starts at the end of the previous one.
 - If the model misheard a term as another word, the dictionary does not help. Hints do not notice a term that turned into an ordinary Russian word either.

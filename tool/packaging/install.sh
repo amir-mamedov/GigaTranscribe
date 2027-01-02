@@ -72,7 +72,7 @@ move "$tmp/new" "$live" || restore
 /bin/chmod 755 "$live" || restore
 # Check the installed path as the original user before touching either window or the legacy runtime.
 trap restore INT TERM HUP
-if ! /usr/bin/sudo -n -H -u "#$SUDO_UID" -- /usr/bin/env OT_LANG="$OT_LANG" "$live/transcribe" --doctor; then
+if ! /usr/bin/sudo -n -H -u "#$SUDO_UID" -- /usr/bin/env OT_LANG="$OT_LANG" "$live/transcribe" --doctor --installation-only; then
   tell "Проверка после установки не прошла." "The check after the installation failed."
   restore
 fi

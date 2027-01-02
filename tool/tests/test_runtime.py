@@ -34,13 +34,51 @@ class Runtime(unittest.TestCase):
                 self.skipTest("missing " + exe)
             self.enterContext(patch.object(media, exe.upper(), path))
         target = self.folder / "clean.wav"
-        media.to_wav(str(self.audio), str(target))
+        self.assertFalse(media.to_wav(str(self.audio), str(target)))
         self.assertEqual(media.duration(str(target)), 2)
         self.audio.write_bytes(self.audio.read_bytes()[:40000])
         dst = self.folder / "broken.wav"
+        self.assertTrue(media.to_wav(str(self.audio), str(dst)))
+        self.assertAlmostEqual(media.duration(str(dst)), 1.25, places=2)
+        self.audio.write_bytes(self.audio.read_bytes()[:500])
         with self.assertRaises(media.MediaError):
             media.to_wav(str(self.audio), str(dst))
-        self.assertFalse(dst.exists())
+        self.assertAlmostEqual(media.duration(str(dst)), 1.25, places=2)
+
+    def test_damage_warning_survives_resume(self):
+        opts = SimpleNamespace(doctor=False, rename=None, update_terms=False, length=False, speakers=1,
+                               allow_synced=False, file=str(self.audio), out=str(self.folder))
+        key = cli.plan(opts)[3]
+        work = self.folder / ".transcribe-work" / key
+        work.mkdir(parents=True)
+        cli.stage(["diar", str(self.folder), "1", "diar.json"])
+        shutil.copy(self.folder / "diar.json", work / "diar-1.json")
+        (work / "asr.json").write_text('[{"w":"hello","s":0,"e":1}]')
+
+        def recover(src, dst):
+            shutil.copy(src, dst)
+            return True
+
+        with (patch.dict(os.environ, OT_KEY=key), patch.object(cli, "TERMS", ROOT / "terms.txt"),
+              patch.object(media, "to_wav", side_effect=recover) as decode, patch.object(cli, "say") as say):
+            for _ in range(2):
+                cli.transcribe(opts, ["md"])
+                message, = json.loads((work / "result/audio.json").read_text())["warnings"]
+                self.assertIn(message, (work / "result/audio.md").read_text())
+                self.assertTrue(any(message in call.args[0] for call in say.call_args_list))
+                say.reset_mock()
+            decode.assert_called_once()
+
+    def test_installation_check_ignores_user_environment(self):
+        with (patch.object(cli, "confined", return_value=None),
+              patch.object(os, "access", return_value=True),
+              patch.object(os.path, "isfile", return_value=True) as present,
+              patch.object(cli, "Terms", side_effect=ValueError("typo")),
+              patch.object(shutil, "disk_usage", return_value=SimpleNamespace(free=0))):
+            self.assertEqual(cli.doctor(installation_only=True), 0)
+            self.assertEqual(cli.doctor(), 1)
+            present.return_value = False
+            self.assertEqual(cli.doctor(installation_only=True), 1)
 
     def test_visible_stem(self):
         for name, expected in [(".meeting.wav", "meeting"), ("...call.wav", "call"), ("call.wav", "call")]:

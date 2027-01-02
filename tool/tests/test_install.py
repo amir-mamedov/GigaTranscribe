@@ -48,7 +48,7 @@ class Installer(unittest.TestCase):
         (src / "GigaTranscribe.app/Contents").mkdir(parents=True)
         (src / "GigaTranscribe.app/Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": NEW}))
         executable(src / "transcribe", """
-[[ $1 == --doctor && -z $AS_ADMIN ]] || exit 99
+[[ $1 == --doctor && $2 == --installation-only && -z $AS_ADMIN ]] || exit 99
 print checked > "$HOME/check"
 [[ $FAIL != *doctor* ]]
 """)

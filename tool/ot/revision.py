@@ -38,16 +38,26 @@ def recover(base):
     for pair in entries.values():
         if not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[1], str) or not pair[1]:
             raise Conflict
+    # A conflict in the last export must leave every earlier file intact.
+    actions = []
     for kind, (old, new) in entries.items():
         path = base + "." + kind
         current = digest(path)
         if current == new:
             if digest(path + ".part") == new:
-                os.unlink(path + ".part")
+                actions.append((path, current, new, True))
             continue
         if current != old or not new or digest(path + ".part") != new:
             raise Conflict
-        os.replace(path + ".part", path)
+        actions.append((path, current, new, False))
+    for path, current, new, cleanup in actions:
+        part = path + ".part"
+        if digest(path) != current or digest(part) != new:
+            raise Conflict
+        if cleanup:
+            os.unlink(part)
+        else:
+            os.replace(part, path)
     os.unlink(journal)
 
 

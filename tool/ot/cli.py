@@ -16,6 +16,10 @@ class Stop(Exception):
     pass
 
 
+class SyncConfirmation(Stop):
+    pass
+
+
 def network_blocked():
     """connect() on a UDP socket sends nothing; the sandbox must refuse it with EPERM."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -138,7 +142,7 @@ def synced(path):
 
 def check_sync(folder, allow):
     if not allow and synced(folder):
-        raise Stop(t("Папка результатов синхронизируется с облаком. Для подтверждения укажите --allow-synced.", "The results folder is synced to a cloud. Confirm with --allow-synced."))
+        raise SyncConfirmation(t("Папка результатов синхронизируется с облаком. Для подтверждения укажите --allow-synced.", "The results folder is synced to a cloud. Confirm with --allow-synced."))
 
 
 def plan(o):
@@ -183,13 +187,20 @@ def transcribe(o, kinds):
         raise Stop(t("Эта запись уже обрабатывается в другом окне.", "This recording is already being processed in another window."))
     wav = os.path.join(work, "audio.wav")
     t0 = time.time()
+    damage = wav + ".damaged"
     if not os.path.exists(wav):
         say(t("Извлекаю звук…", "Extracting the sound…"))
         try:
-            media.to_wav(src, wav)
+            # Publish the cached WAV only once its warning is ready for a resumed run.
+            decoded = wav + ".decoded"
+            if media.to_wav(src, decoded):
+                write(damage, "1")
+            elif os.path.exists(damage):
+                os.unlink(damage)
+            os.replace(decoded, wav)
         except media.MediaError as e:
-            if os.path.exists(wav + ".part"):
-                os.unlink(wav + ".part")
+            if os.path.exists(decoded + ".part"):
+                os.unlink(decoded + ".part")
             raise Stop(str(e))
         if plan(o)[3] != key:
             os.unlink(wav)
@@ -206,6 +217,9 @@ def transcribe(o, kinds):
     words, order = assign(words, diar["exclusive"], diar["segments"])
     words, changed = terms.apply(words)
     warnings = []
+    if os.path.exists(damage):
+        warnings.append(t("Запись повреждена. Использован восстановленный звук, часть речи может отсутствовать.",
+                          "The recording is damaged. Recovered audio was used. Some speech may be missing."))
     if o.speakers != "auto" and diar["found"] != o.speakers:
         warnings.append(t(f"Задано спикеров: {o.speakers}, а разделить удалось {diar['found']}. Проверьте подписи спикеров.", f"Speakers asked for: {o.speakers}, told apart: {diar['found']}. Check the speaker labels."))
     if not words:
@@ -238,8 +252,8 @@ def revise(o, kinds):
     except revision.Busy:
         raise Stop(t("Эту расшифровку уже редактируют. Повторите позже.", "This transcript is being edited. Try again later."))
     except revision.Conflict:
-        raise Stop(t("Файлы изменились после прерывания. Сохраните копию папки и проверьте правки.",
-                     "Files changed after an interruption. Back up the folder and check your edits."))
+        raise Stop(t("Конфликт при восстановлении. Скопируйте всю папку, сравните файлы с их версиями .part. Чтобы оставить текущий JSON, переместите соответствующий .json.pending и файлы .part из папки и повторите правку.",
+                     "Recovery conflict. Back up the entire folder and compare files with their .part versions. To keep the current JSON, move the matching .json.pending and .part files out of the folder and retry the edit."))
 
 
 def revise_locked(o, kinds):
@@ -255,8 +269,19 @@ def revise_locked(o, kinds):
     aside = lambda k: t(f"{base} (ваши правки).{k}", f"{base} (your edits).{k}")
     # a file moved aside by an interrupted run has to come back
     have = [k for k in formats.ALL if any(os.path.exists(f"{base}{x}.{k}") for x in ("", " (ваши правки)", " (your edits)"))]
-    edited = [k for k in have if os.path.exists(f"{base}.{k}")
-              and open(f"{base}.{k}", encoding="utf-8", errors="replace").read() != formats.ALL[k](doc)]
+
+    def modified(kind):
+        try:
+            with open(f"{base}.{kind}", encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except FileNotFoundError:
+            return False
+        render = formats.ALL[kind]
+        if text == render(doc):
+            return False
+        return kind not in ("srt", "rttm") or text != render(doc, legacy=True)
+
+    edited = [k for k in have if modified(k)]
     requested = set(kinds) if o.formats else set()
     if o.update_terms:
         old = {(w["s"], w["w"]) for w in doc["words"] if "orig" in w}
@@ -287,7 +312,7 @@ def revise_locked(o, kinds):
     print(folder or ".")
 
 
-def doctor():
+def doctor(installation_only=False):
     from . import media
     ok = True
 
@@ -301,6 +326,8 @@ def doctor():
     for f in ("v4_rnnt_encoder.int8.onnx", "v4_rnnt_e2e_decoder.int8.onnx", "v4_rnnt_e2e_joint.int8.onnx", "v4_rnnt_e2e_vocab.txt"):
         check(t(f"Модель {f}", f"Model {f}"), os.path.isfile(os.path.join(GIGAAM, f)), t("нет файла", "file missing"))
     check(t("Модель спикеров", "Speaker model"), os.path.isfile(os.path.join(SPEAKRS, "manifest.json")), t("нет файла", "file missing"))
+    if installation_only:
+        return 0 if ok else 1
     try:
         check(t(f"Словарь: {len(Terms(TERMS).canon)} терминов", f"Dictionary: {len(Terms(TERMS).canon)} terms"), True)
     except (OSError, ValueError) as e:
@@ -350,11 +377,12 @@ def main():
     p.add_argument("--update-terms", action="store_true", help=t("применить словарь к готовому результату .json", "apply the dictionary to a finished .json"))
     p.add_argument("--length", action="store_true", help=t("показать длину записи в секундах", "print the length of a recording in seconds"))
     p.add_argument("--doctor", action="store_true", help=t("проверить установку", "check the installation"))
+    p.add_argument("--installation-only", action="store_true", help=argparse.SUPPRESS)
     argv = sys.argv[1:]
     planning = argv[:1] == ["--plan"]
     o = p.parse_args(argv[planning:])
     if o.doctor and not planning:
-        return doctor()
+        return doctor(o.installation_only)
     if not o.file and not o.doctor:
         p.error(t("укажите файл", "give a file"))
     kinds = [k.strip() for k in o.formats.split(",")] if o.formats else list(formats.ALL)
@@ -374,6 +402,9 @@ def main():
             print("" if n is None else round(n, 1))
             return 0 if n else 1
         revise(o, kinds) if o.rename or o.update_terms else transcribe(o, kinds)
+    except SyncConfirmation as e:
+        say(str(e))
+        return 5  # The window can ask for consent and retry this edit.
     except (Stop, TermsError) as e:
         say(str(e))
         return 1

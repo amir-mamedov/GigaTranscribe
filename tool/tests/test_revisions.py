@@ -49,12 +49,35 @@ class Revisions(unittest.TestCase):
                 raise KeyboardInterrupt
         with patch.object(os, "replace", interrupt), self.assertRaises(KeyboardInterrupt):
             self.edit("1=First")
+        original = (self.folder / "call.md").read_bytes()
         output = self.folder / "call.txt"
         output.write_text("changed after interruption")
-        with self.assertRaises(cli.Stop):
+        with self.assertRaisesRegex(cli.Stop, "json.pending"):
             self.edit("2=Second")
+        self.assertEqual((self.folder / "call.md").read_bytes(), original)
+        self.assertTrue((self.folder / "call.md.part").exists())
         self.assertEqual(output.read_text(), "changed after interruption")
         self.assertTrue((self.folder / "call.json.pending").exists())
+
+    def test_legacy_exports(self):
+        path = self.folder / "call.json"
+        doc = json.loads(path.read_text())
+        doc["speakers"]["2"] = "A"
+        doc["segments"] = [[0, 1, 1], [1, 3, 2]]
+        doc["words"].append(dict(w="world", sp=2, s=.21, e=.8))
+        path.write_text(json.dumps(doc))
+        for kind, text in {
+            "srt": "1\n00:00:00,200 --> 00:00:00,250\nA: hello\n\n2\n00:00:00,210 --> 00:00:00,910\nA: world\n",
+            "rttm": "".join(f"SPEAKER audio 1 {i}.000 {i+1}.000 <NA> <NA> A <NA> <NA>\n" for i in range(2)),
+        }.items():
+            path.with_suffix("." + kind).write_text(text)
+        self.edit("1=First")
+        for kind in ("srt", "rttm"):
+            self.assertFalse(list(self.folder.glob("call (*)." + kind)))
+            path.with_suffix("." + kind).write_text("manual")
+        self.edit("1=Next")
+        for kind in ("srt", "rttm"):
+            self.assertEqual([p.read_text() for p in self.folder.glob("call (*)." + kind)], ["manual"])
 
     def test_restart_after_each_replace(self):
         replace = os.replace

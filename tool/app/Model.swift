@@ -447,6 +447,29 @@ private final class Mailbox: @unchecked Sendable {
         }
     }
 
+    var confirmSync: (String) -> Bool = { name in
+        let alert = NSAlert()
+        alert.messageText = L("Изменить «\(name)» в облачной папке?", "Edit “\(name)” in a synced folder?")
+        alert.informativeText = L("Расшифровка и резервные копии могут попасть в облако.",
+                                  "The transcript and backup files may sync to the cloud.")
+        alert.addButton(withTitle: L("Отмена", "Cancel")).keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: L("Изменить", "Edit"))
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    private func edit(_ json: URL, _ options: [String], done: @escaping @MainActor (Int32, String, [String]) -> Void) {
+        let args = [json.path] + options
+        launch(args) { [weak self] code, out, notes in
+            guard code == 5, let self else { done(code, out, notes); return }
+            if confirmSync(json.lastPathComponent) {
+                launch(args + ["--allow-synced"], done: done)
+            } else {
+                renaming = false
+                fixing = false
+            }
+        }
+    }
+
     /// An empty field gives the voice its number back.
     func rename(_ n: Naming, _ names: [Int: String]) {
         guard !busy else { return }
@@ -456,7 +479,7 @@ private final class Mailbox: @unchecked Sendable {
         }
         if pairs.isEmpty { return }
         renaming = true; nameNote = nil
-        launch([n.json.path, "--rename", pairs.joined(separator: ",")]) { [weak self] code, _, notes in
+        edit(n.json, ["--rename", pairs.joined(separator: ",")]) { [weak self] code, _, notes in
             guard let self else { return }
             renaming = false
             if code == 0 { nameNote = Note(json: n.json, text: ([L("Имена подписаны.", "Names applied.")] + notes).joined(separator: "\n")) }
@@ -493,7 +516,7 @@ private final class Mailbox: @unchecked Sendable {
         cancelNaming()
         if nameNote?.json == target { nameNote = nil }
         fixing = true; fixNote = nil
-        launch([target.path, "--update-terms"]) { [weak self] code, _, notes in
+        edit(target, ["--update-terms"]) { [weak self] code, _, notes in
             guard let self else { return }
             fixing = false
             if code != 0 {
